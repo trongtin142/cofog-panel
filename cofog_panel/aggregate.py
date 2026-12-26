@@ -28,11 +28,10 @@ SSF = "social security funds"
 SG = "state government"
 LG = "local government"
 
-# Sectors summed by each fallback tier
 T2_SECTORS = [CGSS, SG, LG]
 T3_SECTORS = [BCG, EBCG, SSF, SG, LG]  # with CGXSS in place of BCG + EBCG when it is reported
 C2_SECTORS = [BCG, EBCG, SSF]
-# Levels whose omission makes a fallback sum incomplete (see is_complete)
+CENTRAL_SECTORS = {CGSS, CGXSS, BCG, EBCG, SSF}
 COVERAGE_LEVELS = [EBCG, SSF, SG, LG]
 
 # Transformations whose values can be added across subsectors. Shares of total outlays
@@ -46,9 +45,13 @@ DEFAULT_DATA_COL = "DATA_NEW"
 PERCENT_TRANSFORMATIONS = ("Percent of GDP", "Percent of total outlays")
 DEFAULT_TIER_COL = "SOURCE_TIER"
 DEFAULT_SECTORS_COL = "SOURCE_SECTORS"
-DEFAULT_COMPLETE_COL = "SOURCE_COMPLETE"
+DEFAULT_LEVELS_COL = "SOURCE_LEVELS"
+DEFAULT_COMPLETE_COL = "SOURCE_REPORTED_COMPLETE"
+DEFAULT_BREAK_COL = "SOURCE_BREAK"
 MASTER_SHEET = "MasterData"
 PANEL_KEYS = ["SortKey", "Country", "Year"]
+_TIER_RANK = {"T1": 3, "T2": 2, "T3": 1, "C1": 2, "C2": 1, "D": 1}
+_DIRECT_TIERS = {"T1", "C1", "D"}
 
 # Precision for sums of reported values (well above the 15-17 digits of the source data)
 _SUM_PRECISION = 50
@@ -71,42 +74,30 @@ def _central_core(values: Dict[str, Optional[Decimal]]) -> List[str]:
     return [CGXSS] if values.get(CGXSS) is not None else [BCG, EBCG]
 
 
+def _drop_zeros(values: Dict[str, Optional[Decimal]]) -> Dict[str, Optional[Decimal]]:
+    return {k: (None if v is not None and v == 0 else v) for k, v in values.items()}
+
+
 def resolve_value(
     values: Dict[str, Optional[Decimal]],
     sector_override: str = "General government",
     zero_as_missing: bool = False,
     summable: bool = True,
+    constructed_zero_as_missing: bool = True,
 ) -> Tuple[Optional[Decimal], str, List[str]]:
-    """
-    Select one value for a country-year from its sector values.
-
-    `values` maps lower-case sector names to Decimal or None. Returns (value, tier, sectors),
-    where sectors lists the sectors that entered the value and tier is one of:
-      T1 = General government reported
-      T2 = Central gov. incl. social security + State + Local (unconsolidated sum)
-      T3 = Central gov. excl. social security (or, if not reported, Budgetary + Extrabudgetary)
-           + Social security funds + State + Local (unconsolidated sum)
-      C1 = Central gov. incl. social security reported
-      C2 = Central gov. excl. social security (or Budgetary + Extrabudgetary)
-           + Social security funds (unconsolidated sum)
-      D  = value of the directly requested sector
-      "" = no value
-    Reported zeros count as values unless zero_as_missing is set. When the values cannot be
-    summed (summable=False), only T1, C1 and D can be returned.
-    """
     if zero_as_missing:
-        # A reported zero often means "not separately identified": drop zeros in every sector
-        values = {k: (None if v is not None and v == 0 else v) for k, v in values.items()}
+        values = _drop_zeros(values)
+    constructed = _drop_zeros(values) if (constructed_zero_as_missing and not zero_as_missing) else values
 
     if sector_override == "General government":
         if values.get(GG) is not None:
             return values[GG], "T1", [GG]
         if not summable:
             return None, "", []
-        if values.get(CGSS) is not None:
-            total, used = _sum_present(values, T2_SECTORS)
+        if constructed.get(CGSS) is not None:
+            total, used = _sum_present(constructed, T2_SECTORS)
             return total, "T2", used
-        total, used = _sum_present(values, _central_core(values) + [SSF, SG, LG])
+        total, used = _sum_present(constructed, _central_core(constructed) + [SSF, SG, LG])
         return (total, "T3", used) if total is not None else (None, "", [])
 
     if sector_override == "Central government including social security":
@@ -114,7 +105,7 @@ def resolve_value(
             return values[CGSS], "C1", [CGSS]
         if not summable:
             return None, "", []
-        total, used = _sum_present(values, _central_core(values) + [SSF])
+        total, used = _sum_present(constructed, _central_core(constructed) + [SSF])
         return (total, "C2", used) if total is not None else (None, "", [])
 
     if sector_override in DIRECT_SECTORS:
@@ -173,6 +164,22 @@ def is_complete(
     if tier == "C2":
         return central_covered()
     return None
+
+
+def coverage_levels(tier: str, used: List[str]) -> str:
+    if not tier:
+        return ""
+    if tier == "T1":
+        return "GG"
+    included = set(used)
+    levels = []
+    if included & CENTRAL_SECTORS:
+        levels.append("central")
+    if SG in included:
+        levels.append("state")
+    if LG in included:
+        levels.append("local")
+    return f"{len(levels)} ({'+'.join(levels)})" if levels else ""
 
 
 # --- Reading country files ---
@@ -269,26 +276,95 @@ def _levels_reported(cells: pd.DataFrame, zero_as_missing: bool) -> List[str]:
     return levels
 
 
+def _pick_consistent_definition(
+    ordered_years: List[str],
+    yearly_values: Dict[str, Dict[str, Optional[Decimal]]],
+    candidates: List[Tuple[str, Tuple[str, ...]]],
+    zero_as_missing: bool,
+    constructed_zero_as_missing: bool,
+) -> Tuple[str, List[str], List[str]]:
+    best_key = None
+    best_choice = ("", [], [])
+    for tier, sectors in candidates:
+        drop_zeros = zero_as_missing or (constructed_zero_as_missing and tier not in _DIRECT_TIERS)
+        matched = []
+        for year in ordered_years:
+            src = _drop_zeros(yearly_values[year]) if drop_zeros else yearly_values[year]
+            if all(src.get(s) is not None for s in sectors):
+                matched.append(year)
+        n_levels = 4 if tier == "T1" else len({
+            "central" if s in CENTRAL_SECTORS else s for s in sectors
+        })
+        key = (len(matched), _TIER_RANK.get(tier, 0), n_levels, len(sectors), sectors)
+        if best_key is None or key > best_key:
+            best_key = key
+            best_choice = (tier, list(sectors), matched)
+    return best_choice
+
+
 def _select_for_country(
     iso: str,
     cells: pd.DataFrame,
     summable: bool,
     sector_override: str,
     zero_as_missing: bool,
-) -> Dict[str, Tuple[str, str, str, str]]:
-    """{SortKey: (value text, tier, sectors, Y/N)} for the years of one country with a value."""
-    levels = _levels_reported(cells, zero_as_missing)
+    constructed_zero_as_missing: bool = True,
+    consistent_definition: bool = False,
+) -> Dict[str, Tuple[str, str, str, str, str, str]]:
+    levels = _levels_reported(cells, zero_as_missing or constructed_zero_as_missing)
     direct_key = {"T1": GG, "C1": CGSS, "D": str(sector_override).lower()}
-    selected = {}
-    for year in cells.columns:
+    ordered_years = sorted(cells.columns, key=int)
+    yearly_values: Dict[str, Dict[str, Optional[Decimal]]] = {}
+    resolved: Dict[str, Tuple[Optional[Decimal], str, List[str]]] = {}
+    candidates = set()
+
+    for year in ordered_years:
         values = {sector: _as_decimal(cells.at[sector, year]) for sector in cells.index}
-        value, tier, used = resolve_value(values, sector_override, zero_as_missing, summable)
-        if value is None:
+        yearly_values[year] = values
+        value, tier, used = resolve_value(
+            values, sector_override, zero_as_missing, summable, constructed_zero_as_missing
+        )
+        resolved[year] = (value, tier, used)
+        if value is not None:
+            candidates.add((tier, tuple(used)))
+
+    chosen_years: Dict[str, Tuple[str, str, List[str]]] = {}
+    if consistent_definition and candidates:
+        best_tier, best_used, matched_years = _pick_consistent_definition(
+            ordered_years, yearly_values, sorted(candidates), zero_as_missing, constructed_zero_as_missing
+        )
+        drop_zeros = zero_as_missing or (constructed_zero_as_missing and best_tier not in _DIRECT_TIERS)
+        for year in matched_years:
+            values = yearly_values[year]
+            if best_tier in direct_key:
+                text = str(cells.at[direct_key[best_tier], year]).strip()
+            else:
+                src = _drop_zeros(values) if drop_zeros else values
+                total, _ = _sum_present(src, best_used)
+                text = _plain(total)
+            chosen_years[year] = (text, best_tier, best_used)
+    else:
+        for year in ordered_years:
+            value, tier, used = resolved[year]
+            if value is None:
+                continue
+            text = str(cells.at[direct_key[tier], year]).strip() if tier in direct_key else _plain(value)
+            chosen_years[year] = (text, tier, used)
+
+    selected = {}
+    prev_def: Optional[Tuple[str, str]] = None
+    for year in ordered_years:
+        if year not in chosen_years:
             continue
-        # A reported value keeps its original text; a sum is written from the Decimal
-        text = str(cells.at[direct_key[tier], year]).strip() if tier in direct_key else _plain(value)
-        flag = "Y" if is_complete(tier, used, levels, values) else "N"
-        selected[f"{iso}{year}"] = (text, tier, "+".join(SECTOR_ABBR.get(s, s) for s in used), flag)
+        text, tier, used = chosen_years[year]
+        sectors_str = "+".join(SECTOR_ABBR.get(s, s) for s in used)
+        curr_def = (tier, sectors_str)
+        break_flag = "Y" if (prev_def is not None and curr_def != prev_def) else "N"
+        prev_def = curr_def
+        flag = "Y" if is_complete(tier, used, levels, yearly_values[year]) else "N"
+        selected[f"{iso}{year}"] = (
+            text, tier, sectors_str, coverage_levels(tier, used), flag, break_flag
+        )
     return selected
 
 
@@ -314,9 +390,18 @@ def provenance_columns(data_col: str) -> Tuple[str, str]:
 
 
 def tier_column(data_col: str) -> str:
-    """Default tier column for a data column: DATA_05 -> SOURCE_TIER_05, DATA_NEW -> SOURCE_TIER."""
     suffix = _suffix(data_col)
     return DEFAULT_TIER_COL if suffix is None else f"{DEFAULT_TIER_COL}_{suffix}"
+
+
+def levels_column(data_col: str) -> str:
+    suffix = _suffix(data_col)
+    return DEFAULT_LEVELS_COL if suffix is None else f"{DEFAULT_LEVELS_COL}_{suffix}"
+
+
+def break_column(data_col: str) -> str:
+    suffix = _suffix(data_col)
+    return DEFAULT_BREAK_COL if suffix is None else f"{DEFAULT_BREAK_COL}_{suffix}"
 
 
 def _restore_types(frame: pd.DataFrame, skip: List[str]) -> pd.DataFrame:
@@ -348,7 +433,7 @@ def _report_split_source(marker: Dict[str, str], keys: pd.Series) -> None:
               f"values outside the master's years are not written.")
 
 
-def _report_ranges(selected: Dict[str, Tuple[str, str, str, str]], transformation: str) -> None:
+def _report_ranges(selected: Dict[str, Tuple[str, ...]], transformation: str) -> None:
     """Warn about selected values that look wrong: negative, or above 100 for the two percentage transformations."""
     negative, above = [], []
     for key, (value, *_rest) in sorted(selected.items()):
@@ -376,21 +461,18 @@ def run_aggregation(
     sectors_col_out: Optional[str] = None,
     complete_col_out: Optional[str] = None,
     check_ranges: bool = False,
+    levels_col_out: Optional[str] = None,
+    constructed_zero_as_missing: bool = True,
+    break_col_out: Optional[str] = None,
+    consistent_definition: bool = False,
+    csv_out: bool = False,
 ) -> bool:
-    """
-    Fill data_col_out, tier_col_out and the provenance columns of the master from the country
-    files in source_folder_path. Other columns of the master (earlier indicators) are kept.
-
-    tier_col_out, sectors_col_out and complete_col_out default to names derived from data_col_out
-    (see tier_column and provenance_columns), so that two indicators in one master keep separate
-    provenance.
-    With check_ranges, negative values and percentages above 100 are listed (nothing is changed).
-    Returns False if the master cannot be read or written, or if any country file fails.
-    """
     default_sectors, default_complete = provenance_columns(data_col_out)
     tier_col_out = tier_col_out or tier_column(data_col_out)
     sectors_col_out = sectors_col_out or default_sectors
+    levels_col_out = levels_col_out or levels_column(data_col_out)
     complete_col_out = complete_col_out or default_complete
+    break_col_out = break_col_out or break_column(data_col_out)
     print(f"\n--- AGGREGATE STAGE: Processing files in {source_folder_path.name} ---")
 
     if not Path(master_file_path).exists():
@@ -418,11 +500,11 @@ def run_aggregation(
         return False
     print(f"✅ Master XLSX loaded: {len(master)} rows.")
 
-    new_columns = [data_col_out, tier_col_out, sectors_col_out, complete_col_out]
+    new_columns = [data_col_out, tier_col_out, sectors_col_out, levels_col_out, complete_col_out, break_col_out]
     replaced = [c for c in new_columns if c in master.columns]
     if replaced:
         print(f"⚠️ Columns already in the master are replaced by this indicator: {replaced}. "
-              f"Use other --data-col/--tier-col/--sectors-col/--complete-col names to keep them.")
+              f"Use other --data-col/--tier-col/--sectors-col/--levels-col/--reported-complete-col/--break-col names to keep them.")
 
     files = country_files(source_folder_path)
     print(f"📂 Found {len(files)} intermediate country files in {source_folder_path}.")
@@ -430,7 +512,7 @@ def run_aggregation(
     marker = read_split_marker(source_folder_path)
     _report_split_source(marker, keys_in_master)
     master_isos = set(master["SortKey"].astype(str).str[:3])
-    selected: Dict[str, Tuple[str, str, str, str]] = {}
+    selected: Dict[str, Tuple[str, str, str, str, str, str]] = {}
     unmatched: List[str] = []
     failed: List[str] = []
     for position, path in enumerate(files, start=1):
@@ -441,7 +523,10 @@ def run_aggregation(
         try:
             cells, summable, conflicting, mixed_units = _read_country_file(path)
             unreadable = _unreadable_cells(cells)
-            found = _select_for_country(iso, cells, summable, sector_override, zero_as_missing)
+            found = _select_for_country(
+                iso, cells, summable, sector_override, zero_as_missing,
+                constructed_zero_as_missing, consistent_definition,
+            )
         except Exception as exc:
             print(f"❌ Processing Error: {exc}")
             failed.append(iso)
@@ -468,7 +553,7 @@ def run_aggregation(
         print(f"⚠️ {len(outside)} values have no row in the Master file (years or countries outside the panel) "
               f"and were not written, e.g. {outside[:5]}")
 
-    rows = [selected.get(key, ("", "", "", "")) for key in keys]
+    rows = [selected.get(key, ("", "", "", "", "", "")) for key in keys]
     master[data_col_out] = pd.to_numeric(pd.Series([r[0] for r in rows], index=master.index), errors="coerce")
     for position, column in enumerate(new_columns[1:], start=1):
         master[column] = [r[position] for r in rows]
@@ -484,6 +569,10 @@ def run_aggregation(
     try:
         with pd.ExcelWriter(master_file_path, engine="openpyxl", mode="a", if_sheet_exists="replace") as writer:
             out.to_excel(writer, sheet_name=MASTER_SHEET, index=False)
+        if csv_out:
+            csv_path = Path(master_file_path).with_suffix(".csv")
+            out.to_csv(csv_path, index=False, encoding=COUNTRY_FILE_ENCODING)
+            print(f"   CSV master written to: {csv_path}")
     except Exception as exc:
         print_error(f"Cannot write the master file {master_file_path} ({exc}).", hint_for_write_error(exc))
         return False
@@ -491,10 +580,18 @@ def run_aggregation(
     tiers = master[tier_col_out].replace("", pd.NA).dropna().value_counts().to_dict()
     print(f"✅ SUCCESS! Filled {int(master[data_col_out].notna().sum())} of {len(master)} records in Master XLSX file.")
     print(f"   Tier breakdown: {tiers}")
-    print(f"   Provenance columns: {tier_col_out}, {sectors_col_out}, {complete_col_out}")
+    print(f"   Provenance columns: {tier_col_out}, {sectors_col_out}, {levels_col_out}, {complete_col_out}, {break_col_out}")
     n_incomplete = int((master[complete_col_out] == "N").sum())
     if n_incomplete:
-        print(f"   ⚠️ {n_incomplete} values are flagged incomplete ({complete_col_out} = N).")
+        print(f"   ⚠️ {n_incomplete} values are flagged incomplete against country-reported levels ({complete_col_out} = N).")
+    n_central_only = int(
+        (master[tier_col_out].isin(["T2", "T3"]) & (master[levels_col_out] == "1 (central)") & (master[complete_col_out] == "Y")).sum()
+    )
+    if n_central_only:
+        print(f"   ℹ️ {n_central_only} constructed values cover central government only ({levels_col_out} = '1 (central)').")
+    n_breaks = int((master[break_col_out] == "Y").sum())
+    if n_breaks:
+        print(f"   ℹ️ {n_breaks} within-country definition changes flagged ({break_col_out} = Y).")
     if failed:
         print_error(f"{len(failed)} country files could not be processed: {failed}",
                     "Run 'cofog-panel split' again to recreate the country files in this directory.")

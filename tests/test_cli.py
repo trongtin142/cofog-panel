@@ -5,7 +5,7 @@ import pandas as pd
 import pytest
 from typer.testing import CliRunner
 
-from cofog_panel.aggregate import provenance_columns, run_aggregation
+from cofog_panel.aggregate import break_column, levels_column, provenance_columns, run_aggregation
 from cofog_panel.checks import FIXED_HEADERS_SAMPLE
 from cofog_panel.cli import app
 from cofog_panel.etl import split_data
@@ -62,9 +62,15 @@ def _master(path):
 # --- B1: provenance columns per indicator ---
 
 def test_provenance_column_names():
-    assert provenance_columns("DATA_NEW") == ("SOURCE_SECTORS", "SOURCE_COMPLETE")
-    assert provenance_columns("DATA_ENV") == ("SOURCE_SECTORS_ENV", "SOURCE_COMPLETE_ENV")
-    assert provenance_columns("HEALTH") == ("SOURCE_SECTORS_HEALTH", "SOURCE_COMPLETE_HEALTH")
+    assert provenance_columns("DATA_NEW") == ("SOURCE_SECTORS", "SOURCE_REPORTED_COMPLETE")
+    assert provenance_columns("DATA_ENV") == ("SOURCE_SECTORS_ENV", "SOURCE_REPORTED_COMPLETE_ENV")
+    assert provenance_columns("HEALTH") == ("SOURCE_SECTORS_HEALTH", "SOURCE_REPORTED_COMPLETE_HEALTH")
+    assert levels_column("DATA_NEW") == "SOURCE_LEVELS"
+    assert levels_column("DATA_ENV") == "SOURCE_LEVELS_ENV"
+    assert levels_column("HEALTH") == "SOURCE_LEVELS_HEALTH"
+    assert break_column("DATA_NEW") == "SOURCE_BREAK"
+    assert break_column("DATA_ENV") == "SOURCE_BREAK_ENV"
+    assert break_column("HEALTH") == "SOURCE_BREAK_HEALTH"
 
 
 def test_second_indicator_leaves_first_provenance_unchanged(extract):
@@ -72,10 +78,14 @@ def test_second_indicator_leaves_first_provenance_unchanged(extract):
     master_path, _ = seed_master(lookup_path, tmp)
     env_dir, _ = split_data(raw_path, "Percent of GDP", {"05"}, tmp / "split_05")
     assert run_aggregation(master_path, env_dir, "DATA_ENV", tier_col_out="TIER_ENV")
-    env_columns = ["DATA_ENV", "TIER_ENV", "SOURCE_SECTORS_ENV", "SOURCE_COMPLETE_ENV"]
+    env_columns = [
+        "DATA_ENV", "TIER_ENV", "SOURCE_SECTORS_ENV", "SOURCE_LEVELS_ENV",
+        "SOURCE_REPORTED_COMPLETE_ENV", "SOURCE_BREAK_ENV",
+    ]
     before = _master(master_path)[env_columns].copy()
     assert before.at["AAA2000", "TIER_ENV"] == "T3"
     assert before.at["AAA2000", "SOURCE_SECTORS_ENV"] == "BCG+LG"
+    assert before.at["AAA2000", "SOURCE_LEVELS_ENV"] == "2 (central+local)"
 
     health_dir, _ = split_data(raw_path, "Percent of GDP", {"07"}, tmp / "split_07")
     result = runner.invoke(app, ["aggregate", "--master-file", str(master_path), "--folder-path", str(health_dir),
@@ -86,10 +96,12 @@ def test_second_indicator_leaves_first_provenance_unchanged(extract):
     pd.testing.assert_frame_equal(after[env_columns], before)
     assert after.at["AAA2000", "TIER_HEALTH"] == "T1"
     assert after.at["AAA2000", "SOURCE_SECTORS_HEALTH"] == "GG"
-    # A country-year with health data only carries no environmental provenance
+    assert after.at["AAA2000", "SOURCE_LEVELS_HEALTH"] == "GG"
     assert after.at["CCC2000", "DATA_HEALTH"] != ""
     assert after.at["CCC2000", "SOURCE_SECTORS_ENV"] == ""
-    assert after.at["CCC2000", "SOURCE_COMPLETE_ENV"] == ""
+    assert after.at["CCC2000", "SOURCE_LEVELS_ENV"] == ""
+    assert after.at["CCC2000", "SOURCE_REPORTED_COMPLETE_ENV"] == ""
+    assert after.at["CCC2000", "SOURCE_BREAK_ENV"] == ""
 
 
 def test_explicit_provenance_column_names(extract):
@@ -97,11 +109,19 @@ def test_explicit_provenance_column_names(extract):
     master_path, _ = seed_master(lookup_path, tmp)
     env_dir, _ = split_data(raw_path, "Percent of GDP", {"05"}, tmp / "split_05")
     result = runner.invoke(app, ["aggregate", "--master-file", str(master_path), "--folder-path", str(env_dir),
-                                 "--data-col", "DATA_ENV", "--sectors-col", "ENV_FROM", "--complete-col", "ENV_FULL"])
+                                 "--data-col", "DATA_ENV", "--sectors-col", "ENV_FROM",
+                                 "--levels-col", "ENV_LVL", "--complete-col", "ENV_FULL", "--break-col", "ENV_BRK"])
     assert result.exit_code == 0, result.output
     out = _master(master_path)
-    assert {"ENV_FROM", "ENV_FULL"} <= set(out.columns)
+    assert {"ENV_FROM", "ENV_LVL", "ENV_FULL", "ENV_BRK"} <= set(out.columns)
     assert "SOURCE_SECTORS_ENV" not in out.columns
+    assert "SOURCE_LEVELS_ENV" not in out.columns
+    assert "SOURCE_BREAK_ENV" not in out.columns
+
+    result2 = runner.invoke(app, ["aggregate", "--master-file", str(master_path), "--folder-path", str(env_dir),
+                                  "--data-col", "DATA_ENV2", "--reported-complete-col", "ENV2_COMP"])
+    assert result2.exit_code == 0, result2.output
+    assert "ENV2_COMP" in _master(master_path).columns
 
 
 # --- B2: `run` keeps an existing master unless --overwrite-master is given ---
@@ -376,7 +396,10 @@ def test_run_with_several_cofog_values_fills_one_master(extract):
     assert result.exit_code == 0, result.output
     master = pd.read_excel(tmp / "out" / "COFOG_MASTER_SCHEMA.xlsx")
     for suffix in ("05", "07"):
-        assert {f"DATA_{suffix}", f"SOURCE_TIER_{suffix}", f"SOURCE_SECTORS_{suffix}", f"SOURCE_COMPLETE_{suffix}"} <= set(master.columns)
+        assert {
+            f"DATA_{suffix}", f"SOURCE_TIER_{suffix}", f"SOURCE_SECTORS_{suffix}",
+            f"SOURCE_LEVELS_{suffix}", f"SOURCE_REPORTED_COMPLETE_{suffix}", f"SOURCE_BREAK_{suffix}",
+        } <= set(master.columns)
     row = master[master["SortKey"] == "AAA2000"].iloc[0]
     assert row["DATA_07"] == 5.0 and row["SOURCE_TIER_07"] == "T1" and row["SOURCE_TIER_05"] == "T3"
     assert (tmp / "splits" / "05" / ".cofog_panel_split").exists() and (tmp / "splits" / "07" / "AAA.csv").exists()
@@ -403,7 +426,10 @@ def test_a_single_cofog_value_still_splits_into_the_split_dir_itself(extract):
     (["--data-col", "DATA_X"], "cannot be used with several --cofog values"),
     (["--tier-col", "T"], "cannot be used with several --cofog values"),
     (["--sectors-col", "S"], "cannot be used with several --cofog values"),
+    (["--levels-col", "L"], "cannot be used with several --cofog values"),
     (["--complete-col", "C"], "cannot be used with several --cofog values"),
+    (["--reported-complete-col", "C"], "cannot be used with several --cofog values"),
+    (["--break-col", "B"], "cannot be used with several --cofog values"),
 ])
 def test_several_cofog_values_refuse_column_names(extract, extra, message):
     tmp, raw_path, lookup_path = extract

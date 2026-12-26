@@ -37,7 +37,7 @@ from cofog_panel.options import (  # noqa: E402
     normalise_transformation,
 )
 from cofog_panel.provenance import (  # noqa: E402
-    PROVENANCE_SHEET, format_options, function_row, output_columns, record_run, sha256_of,
+    PROVENANCE_SHEET, export_provenance_csv, format_options, function_row, output_columns, record_run, sha256_of,
 )
 
 app = typer.Typer(help="COFOG-Panel: Tool for harmonizing IMF GFS COFOG data into reproducible panel datasets.",
@@ -90,14 +90,28 @@ TierCol = Annotated[Optional[str], typer.Option(
 SectorsCol = Annotated[Optional[str], typer.Option(
     "--sectors-col", help="Column recording the contributing sectors. Default: SOURCE_SECTORS_<suffix of --data-col> "
                           "(SOURCE_SECTORS for DATA_NEW).")]
+LevelsCol = Annotated[Optional[str], typer.Option(
+    "--levels-col", help="Column recording government levels covered. Default: SOURCE_LEVELS_<suffix of --data-col> "
+                         "(SOURCE_LEVELS for DATA_NEW).")]
 CompleteCol = Annotated[Optional[str], typer.Option(
-    "--complete-col", help="Column recording completeness (Y/N). Default: SOURCE_COMPLETE_<suffix of --data-col> "
-                           "(SOURCE_COMPLETE for DATA_NEW).")]
+    "--reported-complete-col", "--complete-col",
+    help="Column recording completeness against country-reported levels (Y/N). "
+         "Default: SOURCE_REPORTED_COMPLETE_<suffix of --data-col> (SOURCE_REPORTED_COMPLETE for DATA_NEW).")]
+BreakCol = Annotated[Optional[str], typer.Option(
+    "--break-col", help="Column recording within-country definition changes (Y/N). "
+                        "Default: SOURCE_BREAK_<suffix of --data-col> (SOURCE_BREAK for DATA_NEW).")]
+ConsistentDefinition = Annotated[bool, typer.Option(
+    "--consistent-definition", help="Use one consistent sector definition per country across all years "
+                                    "(picks the definition with the most available years; 0 breaks).")]
 ZeroAsMissing = Annotated[bool, typer.Option(
-    "--zero-as-missing", help="Treat reported zeros as not reported, in every sector "
-                              "(zeros often mean 'not separately identified').")]
+    "--zero-as-missing", help="Treat reported zeros as not reported in every tier, including direct tiers (T1, C1, D).")]
+KeepConstructedZeros = Annotated[bool, typer.Option(
+    "--keep-constructed-zeros", help="Keep reported zeros in constructed fallback tiers (T2, T3, C2). "
+                                     "By default, zeros are treated as missing in constructed tiers.")]
 CheckRanges = Annotated[bool, typer.Option(
     "--check-ranges", help="List selected values that are negative, or above 100 for percentages (values are kept).")]
+CsvOut = Annotated[bool, typer.Option(
+    "--csv", help="Also write the master panel (and Provenance in 'run') as UTF-8 CSV next to the Excel file.")]
 StartYear = Annotated[int, typer.Option("--start-year", help="First year of the panel.")]
 EndYear = Annotated[int, typer.Option("--end-year", help="Last year of the panel.")]
 
@@ -290,10 +304,15 @@ def aggregate(
                            "(DATA_NEW if it is not recorded).")] = None,
     tier_col: TierCol = None,
     sectors_col: SectorsCol = None,
+    levels_col: LevelsCol = None,
     complete_col: CompleteCol = None,
+    break_col: BreakCol = None,
     sector: Sector = "General government",
     zero_as_missing: ZeroAsMissing = False,
+    keep_constructed_zeros: KeepConstructedZeros = False,
+    consistent_definition: ConsistentDefinition = False,
     check_ranges: CheckRanges = False,
+    csv_out: CsvOut = False,
 ) -> None:
     """Applies the tiered selection rule and writes values and provenance to the Master file."""
     sector = _valid_sector(sector)
@@ -303,7 +322,10 @@ def aggregate(
     else:
         _warn_if_other_function(data_col, read_split_marker(folder_path).get("cofog", ""))
     if not run_aggregation(master_file, folder_path, data_col, sector, tier_col, zero_as_missing,
-                           sectors_col, complete_col, check_ranges):
+                           sectors_col, complete_col, check_ranges, levels_col,
+                           constructed_zero_as_missing=not keep_constructed_zeros,
+                           break_col_out=break_col, consistent_definition=consistent_definition,
+                           csv_out=csv_out):
         raise typer.Exit(code=1)
     typer.echo("::AGGREGATE_SUCCESS::COMPLETED")
 
@@ -324,10 +346,15 @@ def run(
     data_col: DataCol = None,
     tier_col: TierCol = None,
     sectors_col: SectorsCol = None,
+    levels_col: LevelsCol = None,
     complete_col: CompleteCol = None,
+    break_col: BreakCol = None,
     sector: Annotated[str, typer.Option("--sector", help="Aggregation method used in the final step.")] = "General government",
     zero_as_missing: ZeroAsMissing = False,
+    keep_constructed_zeros: KeepConstructedZeros = False,
+    consistent_definition: ConsistentDefinition = False,
     check_ranges: CheckRanges = False,
+    csv_out: CsvOut = False,
     start_year: StartYear = DEFAULT_START_YEAR,
     end_year: EndYear = DEFAULT_END_YEAR,
     overwrite_master: Annotated[bool, typer.Option(
@@ -345,8 +372,8 @@ def run(
     transformation = normalise_transformation(filter_type)
     selectors = [check_cofog(value, source_file) for value in cofog]
     several = len(selectors) > 1
-    if several and any((data_col, tier_col, sectors_col, complete_col)):
-        raise OptionError("--data-col, --tier-col, --sectors-col and --complete-col cannot be used with several --cofog values.",
+    if several and any((data_col, tier_col, sectors_col, levels_col, complete_col, break_col)):
+        raise OptionError("--data-col, --tier-col, --sectors-col, --levels-col, --reported-complete-col and --break-col cannot be used with several --cofog values.",
                           "Each function gets DATA_<code> and its own provenance columns; run once per function to name them yourself.")
     data_cols = [data_col or data_column_for(selector) for selector in selectors]
     for column in set(data_cols):
@@ -358,8 +385,10 @@ def run(
         "--lookup-file": "(bundled country_codes.xlsx)" if lookup_file == PACKAGED_LOOKUP else lookup_file,
         "--filter-type": transformation, "--sector": sector, "--output-dir": output_dir, "--split-dir": split_dir,
         **{name: value for name, value in (("--data-col", data_col), ("--tier-col", tier_col),
-                                           ("--sectors-col", sectors_col), ("--complete-col", complete_col)) if value},
-        "--zero-as-missing": zero_as_missing, "--check-ranges": check_ranges,
+                                           ("--sectors-col", sectors_col), ("--levels-col", levels_col),
+                                           ("--reported-complete-col", complete_col), ("--break-col", break_col)) if value},
+        "--zero-as-missing": zero_as_missing, "--keep-constructed-zeros": keep_constructed_zeros,
+        "--consistent-definition": consistent_definition, "--check-ranges": check_ranges, "--csv": csv_out,
         "--start-year": start_year, "--end-year": end_year, "--overwrite-master": overwrite_master,
     }
 
@@ -394,13 +423,19 @@ def run(
 
         typer.echo(f"\n[Stage 5/5] Running Tiered Aggregation{label}...")
         if not run_aggregation(master_path, folder, column, sector, tier_col, zero_as_missing,
-                               sectors_col, complete_col, check_ranges):
+                               sectors_col, complete_col, check_ranges, levels_col,
+                               constructed_zero_as_missing=not keep_constructed_zeros,
+                               break_col_out=break_col, consistent_definition=consistent_definition,
+                               csv_out=csv_out):
             raise typer.Exit(code=1)
         functions.append(function_row(selector, transformation, sector,
-                                      output_columns(column, tier_col, sectors_col, complete_col),
+                                      output_columns(column, tier_col, sectors_col, complete_col, levels_col, break_col),
                                       read_split_marker(folder).get("publication_date", "")))
     try:
         record_run(master_path, source_file, source_sha256, _command_line("run", options), options, functions)
+        if csv_out:
+            prov_csv = export_provenance_csv(master_path)
+            typer.echo(f"Provenance CSV written to: {prov_csv}")
     except Exception as exc:
         _stop(f"Cannot write the sheet '{PROVENANCE_SHEET}' of {master_path} ({exc}).", hint_for_write_error(exc))
     typer.echo(f"\nProvenance: {len(functions)} row(s) added to the sheet '{PROVENANCE_SHEET}' "

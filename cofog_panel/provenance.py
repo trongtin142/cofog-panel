@@ -15,7 +15,8 @@ from typing import Dict, List, Mapping, Optional
 import pandas as pd
 
 from . import __version__
-from .aggregate import provenance_columns, tier_column
+from .aggregate import break_column, levels_column, provenance_columns, tier_column
+from .etl import COUNTRY_FILE_ENCODING
 
 PROVENANCE_SHEET = "Provenance"
 PROVENANCE_COLUMNS = [
@@ -51,11 +52,22 @@ def format_options(options: Mapping[str, object]) -> str:
 
 
 def output_columns(
-    data_col: str, tier_col: Optional[str] = None, sectors_col: Optional[str] = None, complete_col: Optional[str] = None,
+    data_col: str,
+    tier_col: Optional[str] = None,
+    sectors_col: Optional[str] = None,
+    complete_col: Optional[str] = None,
+    levels_col: Optional[str] = None,
+    break_col: Optional[str] = None,
 ) -> List[str]:
-    """The four columns that run_aggregation writes for a data column, with the same defaults."""
     sectors, complete = provenance_columns(data_col)
-    return [data_col, tier_col or tier_column(data_col), sectors_col or sectors, complete_col or complete]
+    return [
+        data_col,
+        tier_col or tier_column(data_col),
+        sectors_col or sectors,
+        levels_col or levels_column(data_col),
+        complete_col or complete,
+        break_col or break_column(data_col),
+    ]
 
 
 def function_row(
@@ -109,3 +121,10 @@ def record_run(
     with pd.ExcelWriter(master_path, engine="openpyxl", mode="a", if_sheet_exists="replace") as writer:
         table.to_excel(writer, sheet_name=PROVENANCE_SHEET, index=False)
     return rows
+
+
+def export_provenance_csv(master_path: Path) -> Path:
+    master_path = Path(master_path)
+    csv_path = master_path.with_name(f"{master_path.stem}_provenance.csv")
+    read_provenance(master_path).to_csv(csv_path, index=False, encoding=COUNTRY_FILE_ENCODING)
+    return csv_path

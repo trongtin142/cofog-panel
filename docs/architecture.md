@@ -54,7 +54,7 @@ Stage numbers follow the `[Stage n/5]` log lines and module docstrings.
 - **Extract**: ~372k rows, one per series. Used columns: `SERIES_CODE` (country = first dot-field, kept only if three letters, COFOG = 4th dot field, e.g. `GF0510_T` -> `05.1`; the extract also carries series of other indicators, total outlays `TOA_T`/`TOTOUT_T` and a liability series, with an empty `COFOG` label, which `split` skips without counting them as rows without a function), `TYPE_OF_TRANSFORMATION`, `COFOG` (label), `SECTOR`, year columns 1972+.
 - **Master**: sheet `MasterData`, key `SortKey = ISO3 + year` (`ARM2019`); `run`, the GUI and `build_panel` add the sheet `Provenance` (`provenance.record_run`) after stage 5, and keep its rows from earlier runs. Default years 1972-2025. IMF codes `KOS`, `WBG` map to `XKX`, `PSE` (`IMF_TO_ISO`).
 - **Split directory**: `AAA.csv` per country (UTF-8 with BOM; `etl.country_files` also finds `AAA.xlsx` from splits made up to 1.0.5, CSV preferred), plus `.cofog_panel_split` recording `cofog=`, `transformation=`, `publication_date=` (selected series, comma-separated if several) and `years=FIRST-LAST`. `etl` deletes country files only in a directory that has the marker (or is empty). `aggregate` reads the marker to name the data column.
-- **Output columns** per indicator, suffix from the COFOG code (`DATA_05`, `DATA_07_3`): data, `SOURCE_TIER_<s>`, `SOURCE_SECTORS_<s>`, `SOURCE_COMPLETE_<s>`. `DATA_NEW` keeps unsuffixed names. Naming lives in `aggregate._suffix`, `tier_column`, `provenance_columns`, and `options.data_column_for`.
+- **Output columns** per indicator, suffix from the COFOG code (`DATA_05`, `DATA_07_3`): data, `SOURCE_TIER_<s>`, `SOURCE_SECTORS_<s>`, `SOURCE_LEVELS_<s>`, `SOURCE_REPORTED_COMPLETE_<s>`, `SOURCE_BREAK_<s>`. `DATA_NEW` keeps unsuffixed names. Naming lives in `aggregate._suffix`, `tier_column`, `levels_column`, `break_column`, `provenance_columns`, and `options.data_column_for`.
 
 ## Selection rule (`aggregate.py`)
 
@@ -72,9 +72,11 @@ Any single sector                  -> D
 ```
 
 - `summable=False` (any transformation other than Percent of GDP / Domestic currency, or Domestic currency with differing `SCALE`/`UNIT`/`CURRENCY` between the series of a country) allows T1, C1, D only. Shares of total outlays are never summed.
-- `zero_as_missing` drops zeros in every sector before the rule runs.
+- `constructed_zero_as_missing` (default `True`) drops zeros in constructed fallback tiers (T2, T3, C2) while keeping reported zeros in direct tiers (T1, C1, D); `zero_as_missing` drops zeros in every tier.
 - `check_ranges` (opt-in) only reports negative values and percentages above 100 after selection; it never changes a value.
-- `is_complete(tier, used, levels_reported, values)` gives the `Y/N` flag: a fallback sum is complete when it includes every level (EBCG, SSF, SG, LG) the country reports in at least one year. T1 is flagged `N` when GG equals CGSS exactly while SG or LG spend more than zero.
+- `consistent_definition` (default `False`) holds each country to the single `(tier, sectors)` definition with the most available years (tie-broken by tier rank and level coverage), producing zero within-country breaks (`SOURCE_BREAK = N`).
+- `coverage_levels(tier, used)` records how many government levels (central, state, local) a value covers: `GG` for T1, or `<n> (<levels>)` such as `1 (central)` or `2 (central+local)`.
+- `is_complete(tier, used, levels_reported, values)` gives the `Y/N` reported-completeness flag: a fallback sum is complete when it includes every level (EBCG, SSF, SG, LG) the country reports in at least one year. T1 is flagged `N` when GG equals CGSS exactly while SG or LG spend more than zero.
 - Sums use `Decimal` at precision 50; a directly reported value is written with its original text.
 
 Per country: `_read_country_file` (first series per sector, warns when later series differ; summable check) -> `_levels_reported` -> `_select_for_country` loops years -> dict `{SortKey: (value, tier, sectors, Y/N)}`. `run_aggregation` merges dicts, maps onto master rows by `SortKey`, rewrites the whole sheet, restores numeric types with `_restore_types`.
@@ -106,4 +108,4 @@ Per country: `_read_country_file` (first series per sector, warns when later ser
 
 ## Outside the package
 
-`replication/harmonisation/`, `replication/environment/`: scripts reproducing the analyses of the two studies, each with its own README. Selection-rule changes alter their numbers; rerun and state whether outputs changed. `cofog.ipynb`: notebook demo. `cofog_panel/gui.py` (root `gui.py` is a shim for `streamlit run gui.py` and the launchers): optional Streamlit page (extra `gui`, Streamlit 1.49 or later) that calls the same stage functions as `cli.run` for one built-in function with the default column names; each run works in a new temporary folder, so it always builds a new master (no `--overwrite-master` to offer). Launched by `run_gui.sh` / `run_gui.bat`. The code is MIT-licensed (`LICENSE.txt`); IMF data is not (`DATA_LICENSE.md`).
+Companion-study replication materials are maintained separately (archived with releases up to v1.2.4). `cofog.ipynb`: notebook demo. `cofog_panel/gui.py` (root `gui.py` is a shim for `streamlit run gui.py` and the launchers): optional Streamlit page (extra `gui`, Streamlit 1.49 or later) that calls the same stage functions as `cli.run` for one built-in function with the default column names; each run works in a new temporary folder, so it always builds a new master (no `--overwrite-master` to offer). Launched by `run_gui.sh` / `run_gui.bat`. The code is MIT-licensed (`LICENSE.txt`); IMF data is not (`DATA_LICENSE.md`).

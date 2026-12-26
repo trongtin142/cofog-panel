@@ -64,6 +64,13 @@ def main() -> None:
     with col2:
         end_year = st.number_input("End Year", value=2025, step=1)
 
+    st.sidebar.subheader("Zero Handling & Series")
+    zero_as_missing = st.sidebar.checkbox("Treat zeros as missing in all tiers (incl. T1/C1/D)", value=False)
+    keep_constructed_zeros = st.sidebar.checkbox(
+        "Keep zeros in constructed tiers (T2/T3/C2)", value=False, disabled=zero_as_missing
+    )
+    consistent_definition = st.sidebar.checkbox("Use one consistent definition per country", value=False)
+
     st.sidebar.divider()
 
     # --- Main Area ---
@@ -154,14 +161,20 @@ of the IMF Government Finance Statistics (GFS) dataset.
                             fail(status, 4, "Failed to split the data (details below).")
 
                         st.write("📊 [Stage 5/5] Running Tiered Aggregation...")
-                        if not run_aggregation(master_path, folder, data_col, selected_sector, None, False, None, None):
+                        if not run_aggregation(
+                            master_path, folder, data_col, selected_sector, None, zero_as_missing, None, None,
+                            constructed_zero_as_missing=not keep_constructed_zeros,
+                            consistent_definition=consistent_definition,
+                        ):
                             fail(status, 5, "Aggregation failed (details below).")
 
-                        # File-level provenance, as written by `cofog-panel run`
                         options = {"--cofog": selected_cofog_code, "--source-file": source_path.name,
                                    "--lookup-file": "(bundled country_codes.xlsx)" if lookup_path == PACKAGED_LOOKUP
                                    else lookup_path.name,
                                    "--filter-type": transformation, "--sector": selected_sector,
+                                   "--zero-as-missing": zero_as_missing,
+                                   "--keep-constructed-zeros": keep_constructed_zeros,
+                                   "--consistent-definition": consistent_definition,
                                    "--start-year": int(start_year), "--end-year": int(end_year)}
                         source_sha256 = sha256_of(source_path)
                         record_run(master_path, source_path, source_sha256, "cofog-panel gui (browser interface)", options,
@@ -177,22 +190,36 @@ of the IMF Government Finance Statistics (GFS) dataset.
                         st.code(log.getvalue(), language=None)
                     st.success(f"✅ Processing complete! COFOG {selected_cofog_code} harmonised using '{selected_sector}' method.")
 
-                    with open(master_path, "rb") as f:
-                        st.download_button(
-                            label="📥 Download Resulting Master File",
-                            data=f,
-                            file_name="COFOG_MASTER_SCHEMA.xlsx",
-                            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                            width="stretch"
-                        )
+                    dl_col1, dl_col2 = st.columns(2)
+                    with dl_col1:
+                        with open(master_path, "rb") as f:
+                            st.download_button(
+                                label="📥 Download Excel (.xlsx)",
+                                data=f,
+                                file_name="COFOG_MASTER_SCHEMA.xlsx",
+                                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                                width="stretch",
+                            )
 
-                    # Preview (Optional)
+                    df_preview = None
                     try:
                         df_preview = pd.read_excel(master_path, sheet_name="MasterData")
+                    except Exception:
+                        st.warning("Could not generate preview, but the Excel file is ready for download.")
+
+                    with dl_col2:
+                        if df_preview is not None:
+                            st.download_button(
+                                label="📥 Download CSV (.csv)",
+                                data=df_preview.to_csv(index=False).encode("utf-8-sig"),
+                                file_name="COFOG_MASTER_SCHEMA.csv",
+                                mime="text/csv",
+                                width="stretch",
+                            )
+
+                    if df_preview is not None:
                         st.subheader("👀 Preview (first 10 rows with a value)")
                         st.dataframe(df_preview[df_preview[data_col].notna()].head(10), width="stretch")
-                    except Exception:
-                        st.warning("Could not generate preview, but the file is ready for download.")
 
             except Exception as e:
                 st.error(f"An unexpected error occurred: {e}")

@@ -67,7 +67,10 @@ def test_run_with_defaults_only_needs_cofog(project):
     assert result.exit_code == 0, result.output
     out = _master(project / "output" / "COFOG_MASTER_SCHEMA.xlsx")
     # Bundled lookup: real countries; derived column names
-    assert {"DATA_05", "SOURCE_TIER_05", "SOURCE_SECTORS_05", "SOURCE_COMPLETE_05"} <= set(out.columns)
+    assert {
+        "DATA_05", "SOURCE_TIER_05", "SOURCE_SECTORS_05",
+        "SOURCE_LEVELS_05", "SOURCE_REPORTED_COMPLETE_05", "SOURCE_BREAK_05",
+    } <= set(out.columns)
     assert out.at["ARM2013", "SOURCE_TIER_05"] == "T1"
     assert out.at["ARM2014", "SOURCE_SECTORS_05"] == "BCG"
     assert "DATA_NEW" not in out.columns
@@ -77,7 +80,10 @@ def test_explicit_data_new_keeps_legacy_names(project):
     result = runner.invoke(cli.app, ["run", "--cofog", "05", "--data-col", "DATA_NEW"])
     assert result.exit_code == 0, result.output
     out = _master(project / "output" / "COFOG_MASTER_SCHEMA.xlsx")
-    assert {"DATA_NEW", "SOURCE_TIER", "SOURCE_SECTORS", "SOURCE_COMPLETE"} <= set(out.columns)
+    assert {
+        "DATA_NEW", "SOURCE_TIER", "SOURCE_SECTORS",
+        "SOURCE_LEVELS", "SOURCE_REPORTED_COMPLETE", "SOURCE_BREAK",
+    } <= set(out.columns)
 
 
 def test_group_code_gives_group_column(project):

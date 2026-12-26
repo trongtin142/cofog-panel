@@ -4,7 +4,7 @@ import pandas as pd
 import pytest
 
 from cofog_panel.aggregate import (
-    _as_decimal, resolve_value, run_aggregation, is_complete,
+    _as_decimal, coverage_levels, resolve_value, run_aggregation, is_complete,
     GG, CGSS, CGXSS, BCG, EBCG, SSF, SG, LG,
 )
 from cofog_panel.etl import _cofog_code_from_series, _country_of, country_files, list_cofog, read_split_marker, split_data
@@ -37,6 +37,26 @@ def test_zero_as_missing_drops_all_zero_series():
     vals = {GG: D(0), CGSS: D(0), BCG: D(0), LG: D(0)}
     assert resolve_value(vals)[:2] == (D(0), "T1")
     assert resolve_value(vals, zero_as_missing=True)[:2] == (None, "")
+
+
+def test_constructed_tiers_drop_zeros_by_default():
+    assert resolve_value({EBCG: D(0), SSF: D(0), LG: D(0)}) == (None, "", [])
+    assert resolve_value({CGSS: D(0), LG: D(0)}) == (None, "", [])
+    assert resolve_value({BCG: D("0.5"), LG: D(0)}) == (D("0.5"), "T3", [BCG])
+    assert resolve_value({CGSS: D(0), LG: D("0.2")}) == (D("0.2"), "T3", [LG])
+    assert resolve_value(
+        {BCG: D(0), SSF: D(0)}, sector_override="Central government including social security"
+    ) == (None, "", [])
+    assert resolve_value(
+        {CGSS: D(0)}, sector_override="Central government including social security"
+    )[:2] == (D(0), "C1")
+    assert resolve_value({LG: D(0)}, sector_override="Local Government")[:2] == (D(0), "D")
+
+
+def test_keep_constructed_zeros_restores_zero_fallback_sums():
+    vals = {EBCG: D(0), SSF: D(0), LG: D(0)}
+    assert resolve_value(vals, constructed_zero_as_missing=False) == (D(0), "T3", [EBCG, SSF, LG])
+    assert resolve_value({CGSS: D(0), LG: D(0)}, constructed_zero_as_missing=False) == (D(0), "T2", [CGSS, LG])
 
 
 def test_t2_sums_central_state_local():
@@ -207,8 +227,17 @@ def test_pipeline_end_to_end(workspace):
     assert run_aggregation(master_path, split_dir, "DATA_ENV", "General government")
     out = pd.read_excel(master_path, sheet_name="MasterData", dtype=str).fillna("")
     out = out.set_index("SortKey")
-    assert list(out.columns) == ["Country", "Year", "DATA_ENV", "SOURCE_TIER_ENV", "SOURCE_SECTORS_ENV", "SOURCE_COMPLETE_ENV"]
-    assert out.at["AAA2002", "SOURCE_COMPLETE_ENV"] == "Y"
+    assert list(out.columns) == [
+        "Country", "Year", "DATA_ENV", "SOURCE_TIER_ENV", "SOURCE_SECTORS_ENV",
+        "SOURCE_LEVELS_ENV", "SOURCE_REPORTED_COMPLETE_ENV", "SOURCE_BREAK_ENV",
+    ]
+    assert out.at["AAA2000", "SOURCE_LEVELS_ENV"] == "GG"
+    assert out.at["AAA2000", "SOURCE_BREAK_ENV"] == "N"
+    assert out.at["AAA2001", "SOURCE_BREAK_ENV"] == "N"
+    assert out.at["AAA2002", "SOURCE_LEVELS_ENV"] == "2 (central+local)"
+    assert out.at["AAA2002", "SOURCE_REPORTED_COMPLETE_ENV"] == "Y"
+    assert out.at["AAA2002", "SOURCE_BREAK_ENV"] == "Y"
+    assert out.at["AAA2003", "SOURCE_BREAK_ENV"] == "Y"
     assert out.at["AAA2002", "SOURCE_SECTORS_ENV"] == "CGSS+LG"
     assert out.at["AAA2003", "SOURCE_SECTORS_ENV"] == "BCG+LG"
 
@@ -342,6 +371,28 @@ def test_completeness_central_core_needs_budgetary_when_extrabudgetary_is_report
     assert is_complete("T3", [EBCG, LG], [EBCG, LG]) is False      # BCG missing
     assert is_complete("T3", [BCG, EBCG, LG], [EBCG, LG]) is True
     assert is_complete("T3", [BCG, LG], [LG]) is True               # EBCG never reported
+
+
+@pytest.mark.parametrize("tier, used, expected", [
+    ("", [], ""),
+    ("T1", [GG], "GG"),
+    ("T2", [CGSS], "1 (central)"),
+    ("T2", [CGSS, SG], "2 (central+state)"),
+    ("T2", [CGSS, LG], "2 (central+local)"),
+    ("T2", [CGSS, SG, LG], "3 (central+state+local)"),
+    ("T3", [BCG], "1 (central)"),
+    ("T3", [BCG, EBCG, SSF], "1 (central)"),
+    ("T3", [CGXSS], "1 (central)"),
+    ("T3", [SSF, LG], "2 (central+local)"),
+    ("T3", [SG], "1 (state)"),
+    ("T3", [LG], "1 (local)"),
+    ("T3", [SG, LG], "2 (state+local)"),
+    ("T3", [BCG, SG, LG], "3 (central+state+local)"),
+    ("C1", [CGSS], "1 (central)"),
+    ("D", [LG], "1 (local)"),
+])
+def test_coverage_levels(tier, used, expected):
+    assert coverage_levels(tier, used) == expected
 
 
 def test_selected_sectors_are_always_reported_ones():
@@ -517,7 +568,7 @@ def test_aggregate_leaves_the_master_unchanged_when_a_value_cannot_be_written(wo
     before = master_path.read_bytes()
     split_dir, _ = split_data(raw_path, "Percent of GDP", {"05"}, tmp / "s")
     monkeypatch.setattr(aggregate, "_select_for_country",
-                        lambda *a, **k: {"AAA2000": ("not a number", "T1", "GG", "Y")})
+                        lambda *a, **k: {"AAA2000": ("not a number", "T1", "GG", "GG", "Y", "N")})
     assert not run_aggregation(master_path, split_dir, "DATA_ENV")
     assert "could not be written as numbers" in capsys.readouterr().out
     assert master_path.read_bytes() == before

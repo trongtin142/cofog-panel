@@ -20,7 +20,9 @@ from .options import OptionError, check_cofog, data_column_for, normalise_sector
 from .provenance import function_row, output_columns, read_provenance, record_run, sha256_of
 
 PathLike = Union[str, Path]
-TIDY_COLUMNS = ["iso3", "country", "year", "cofog", "value", "tier", "sectors", "complete"]
+TIDY_COLUMNS = [
+    "iso3", "country", "year", "cofog", "value", "tier", "sectors", "levels", "reported_complete", "series_break",
+]
 
 
 class PipelineError(RuntimeError):
@@ -38,6 +40,8 @@ def build_panel(
     start_year: int = DEFAULT_START_YEAR,
     end_year: int = DEFAULT_END_YEAR,
     zero_as_missing: bool = False,
+    constructed_zero_as_missing: bool = True,
+    consistent_definition: bool = False,
     filter_type: str = "Percent of GDP",
     sector: str = "General government",
     lookup_file: Optional[PathLike] = None,
@@ -92,13 +96,17 @@ def build_panel(
         for selector, column in zip(selectors, columns):
             folder, ok = split_data(source, transformation, {selector}, folder_root / "splits" / column, lookup)
             stage(ok, f"The split of COFOG {selector}")
-            stage(run_aggregation(master_path, folder, column, method, None, zero_as_missing, None, None),
+            stage(run_aggregation(master_path, folder, column, method, None, zero_as_missing, None, None,
+                                  constructed_zero_as_missing=constructed_zero_as_missing,
+                                  consistent_definition=consistent_definition),
                   f"The aggregation of COFOG {selector}")
             functions.append(function_row(selector, transformation, method, output_columns(column),
                                           read_split_marker(folder).get("publication_date", "")))
         options = {"cofog": selectors, "source": source.name,
                    "lookup_file": "(bundled country_codes.xlsx)" if lookup == PACKAGED_LOOKUP else lookup.name,
                    "filter_type": transformation, "sector": method, "zero_as_missing": zero_as_missing,
+                   "constructed_zero_as_missing": constructed_zero_as_missing,
+                   "consistent_definition": consistent_definition,
                    "start_year": start_year, "end_year": end_year}
         record_run(master_path, source, sha256_of(source), "build_panel (Python)", options, functions)
         master = pd.read_excel(master_path, sheet_name=MASTER_SHEET)
@@ -106,12 +114,14 @@ def build_panel(
 
     parts = []
     for selector, column in zip(selectors, columns):
-        data, tier, sectors, complete = output_columns(column)
+        data, tier, sectors, levels, reported_complete, series_break = output_columns(column)
         part = pd.DataFrame({
             "iso3": master["SortKey"].astype(str).str[:3], "country": master["Country"],
             "year": master["Year"].astype(int), "cofog": selector, "value": master[data],
             "tier": master[tier].fillna("").astype(str), "sectors": master[sectors].fillna("").astype(str),
-            "complete": master[complete].fillna("").astype(str),
+            "levels": master[levels].fillna("").astype(str),
+            "reported_complete": master[reported_complete].fillna("").astype(str),
+            "series_break": master[series_break].fillna("").astype(str),
         })
         parts.append(part if keep_empty else part[part["value"].notna()])
     panel = pd.concat(parts, ignore_index=True)[TIDY_COLUMNS]

@@ -40,9 +40,12 @@ def test_run_adds_a_provenance_sheet_and_prints_the_sha256(extract):  # noqa: F8
     assert row["Source size (bytes)"] == str(raw_path.stat().st_size)
     assert row["COFOG"] == "05" and row["Transformation"] == "Percent of GDP"
     assert row["Method (--sector)"] == "General government"
-    assert row["Columns created"] == "DATA_05, SOURCE_TIER_05, SOURCE_SECTORS_05, SOURCE_COMPLETE_05"
+    assert row["Columns created"] == (
+        "DATA_05, SOURCE_TIER_05, SOURCE_SECTORS_05, SOURCE_LEVELS_05, SOURCE_REPORTED_COMPLETE_05, SOURCE_BREAK_05"
+    )
     assert row["Command"].startswith("cofog-panel run")
-    for option in ("--cofog 05", '--filter-type "Percent of GDP"', "--zero-as-missing false", "--start-year 1972"):
+    for option in ("--cofog 05", '--filter-type "Percent of GDP"', "--zero-as-missing false",
+                   "--keep-constructed-zeros false", "--consistent-definition false", "--csv false", "--start-year 1972"):
         assert option in row["Options"]
     assert row["Time (UTC)"].endswith("Z") and len(row["Time (UTC)"]) == 20
 
@@ -72,6 +75,28 @@ def test_a_second_run_appends_its_rows(extract):  # noqa: F811
     assert {"DATA_05", "DATA_07"} <= set(master.columns)
 
 
+def test_run_with_csv_writes_master_and_provenance_csv(extract):  # noqa: F811
+    tmp, raw_path, lookup_path = extract
+    result = runner.invoke(app, [
+        "run", "--cofog", "05", "--csv",
+        "--source-file", str(raw_path), "--lookup-file", str(lookup_path),
+        "--output-dir", str(tmp / "out"), "--split-dir", str(tmp / "splits"),
+    ])
+    assert result.exit_code == 0, result.output
+    xlsx_path = tmp / "out" / "COFOG_MASTER_SCHEMA.xlsx"
+    csv_path = tmp / "out" / "COFOG_MASTER_SCHEMA.csv"
+    prov_csv_path = tmp / "out" / "COFOG_MASTER_SCHEMA_provenance.csv"
+    assert csv_path.exists() and prov_csv_path.exists()
+    pd.testing.assert_frame_equal(
+        pd.read_excel(xlsx_path, sheet_name="MasterData", dtype=str).fillna(""),
+        pd.read_csv(csv_path, dtype=str, encoding="utf-8-sig").fillna(""),
+    )
+    pd.testing.assert_frame_equal(
+        read_provenance(xlsx_path).fillna(""),
+        pd.read_csv(prov_csv_path, dtype=str, encoding="utf-8-sig").fillna(""),
+    )
+
+
 def test_format_options_quotes_values_with_spaces():
     assert format_options({"--cofog": ["05", "07"], "--sector": "General government", "--zero-as-missing": False}) \
         == '--cofog 05 --cofog 07 --sector "General government" --zero-as-missing false'
@@ -82,7 +107,9 @@ def test_build_panel_returns_the_master_in_tidy_form(extract):  # noqa: F811
     assert _run(tmp, raw_path, lookup_path, "--cofog", "05", "--cofog", "07").exit_code == 0
     master = pd.read_excel(tmp / "out" / "COFOG_MASTER_SCHEMA.xlsx", sheet_name="MasterData")
     panel = build_panel(raw_path, ["05", "07"], lookup_file=lookup_path)
-    assert list(panel.columns) == ["iso3", "country", "year", "cofog", "value", "tier", "sectors", "complete"]
+    assert list(panel.columns) == [
+        "iso3", "country", "year", "cofog", "value", "tier", "sectors", "levels", "reported_complete", "series_break",
+    ]
     for code, suffix in (("05", "05"), ("07", "07")):
         part = panel[panel["cofog"] == code]
         rows = master[master[f"DATA_{suffix}"].notna()]
@@ -90,7 +117,9 @@ def test_build_panel_returns_the_master_in_tidy_form(extract):  # noqa: F811
         assert part["value"].tolist() == rows[f"DATA_{suffix}"].tolist()
         assert part["tier"].tolist() == rows[f"SOURCE_TIER_{suffix}"].tolist()
     aaa = panel[(panel["iso3"] == "AAA") & (panel["year"] == 2000) & (panel["cofog"] == "05")].iloc[0]
-    assert (aaa["value"], aaa["tier"], aaa["sectors"], aaa["complete"]) == (pytest.approx(0.6), "T3", "BCG+LG", "Y")
+    assert (aaa["value"], aaa["tier"], aaa["sectors"], aaa["levels"], aaa["reported_complete"], aaa["series_break"]) == (
+        pytest.approx(0.6), "T3", "BCG+LG", "2 (central+local)", "Y", "N"
+    )
     assert [row["COFOG"] for row in panel.attrs["provenance"]] == ["05", "07"]
     assert panel.attrs["provenance"][0]["Command"] == "build_panel (Python)"
 
