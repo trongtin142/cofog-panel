@@ -8,16 +8,26 @@
 - `--format xlsx|csv|parquet` and a `--long` option for long-format output.
 - Stage functions that return data instead of printing, so that `build_panel` needs no temporary folder.
 
-## 2.0.0 (unreleased)
+## 2.0.0 (2026-12-28)
 
-- A reported zero counts as reported in constructed tiers (T2, T3, C2). Only a sum in which every component is zero is dropped. By default, values and tiers do not change. `SOURCE_SECTORS`, `SOURCE_LEVELS`, `SOURCE_REPORTED_COMPLETE` and `SOURCE_BREAK` now agree with `--keep-constructed-zeros` on every country-year that has a value. On the 07.3 sample, 232 flags `N` become 395 and 91 breaks become 100, because a level that reports only zeros now counts as reported. With `--consistent-definition`, a sum with a zero component can now match a definition, so some values differ. The replication scripts pass `constructed_zero_as_missing=False`, whose behaviour is unchanged.
+Breaking changes:
 
-## Unreleased
+- The column `SOURCE_COMPLETE_<s>` is renamed to `SOURCE_REPORTED_COMPLETE_<s>`. When `aggregate` rewrites an indicator of a 1.2.x master, it removes the old column.
+- `build_panel` returns `reported_complete` in place of `complete`, and adds `levels` and `series_break`.
+- By default, a constructed sum (T2, T3, C2) in which every component is zero is treated as missing. On the 07.3 sample, 2,437 filled country-years become 2,153. `resolve_value` has the same default (`constructed_zero_as_missing=True`).
 
-The package code, the selection rule and every output of 1.2.4 are unchanged.
+New:
 
+- Columns `SOURCE_LEVELS_<s>` (levels of government in a value) and `SOURCE_BREAK_<s>` (change of definition within a country).
+- Options `--levels-col`, `--reported-complete-col` (`--complete-col` still works), `--break-col`, `--keep-constructed-zeros`, `--consistent-definition` and `--csv`.
+
+Changed:
+
+- A reported zero counts as reported in constructed tiers (T2, T3, C2). Only a sum in which every component is zero is dropped. By default, values and tiers do not change. `SOURCE_SECTORS`, `SOURCE_LEVELS`, `SOURCE_REPORTED_COMPLETE` and `SOURCE_BREAK` now agree with `--keep-constructed-zeros` on every country-year that has a value. A level that reports only zeros counts as reported; on the 07.3 sample, 395 values are flagged incomplete. With `--consistent-definition`, a sum with a zero component can now match a definition, so some values differ. The replication scripts pass `constructed_zero_as_missing=False`, whose behaviour is unchanged.
 - `replication/environment/ext_divisions.py` and `make_esm_divisions.py` print the location of their outputs relative to `replication/environment`, so their logs are the same wherever the repository is cloned.
 - The README and `docs/architecture.md` refer to the two studies without a publication status.
+
+To reproduce 1.2.x numbers, pass `--keep-constructed-zeros` (`build_panel(..., constructed_zero_as_missing=False)`), or install the tag v1.2.4. On the 07.3 sample, this option gives the values, tiers, sectors and completeness flags of 1.2.4.
 
 ## 1.2.4 (2026-11-24)
 

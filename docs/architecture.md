@@ -27,7 +27,7 @@ flowchart LR
 | 2 | `check-country-format` | `checks.verify_country_format` | lookup file | report only |
 | 3 | `seed-master` | `master_seed.seed_master` / `prepare_master` | lookup | `output/COFOG_MASTER_SCHEMA.xlsx` (SortKey, Country, Year) |
 | 4 | `split` | `etl.split_data` | extract (one streaming pass) | one `AAA.csv` per country + marker file |
-| 5 | `aggregate` | `aggregate.run_aggregation` | master + split dir | 4 new columns in the master |
+| 5 | `aggregate` | `aggregate.run_aggregation` | master + split dir | 6 new columns per function in the master |
 
 Look-up commands `list-cofog` (`etl.list_cofog`) and `list-sectors` read nothing, or the extract once.
 
@@ -58,7 +58,7 @@ Stage numbers follow the `[Stage n/5]` log lines and module docstrings.
 
 ## Selection rule (`aggregate.py`)
 
-`resolve_value(values, sector_override, zero_as_missing, summable)` is pure: sector name -> `Decimal | None` in, `(value, tier, sectors)` out.
+`resolve_value(values, sector_override, zero_as_missing, summable, constructed_zero_as_missing)` is pure: sector name -> `Decimal | None` in, `(value, tier, sectors)` out.
 
 ```
 General government (default)
@@ -79,7 +79,7 @@ Any single sector                  -> D
 - `is_complete(tier, used, levels_reported, values)` gives the `Y/N` reported-completeness flag: a fallback sum is complete when it includes every level (EBCG, SSF, SG, LG) the country reports in at least one year. T1 is flagged `N` when GG equals CGSS exactly while SG or LG spend more than zero.
 - Sums use `Decimal` at precision 50; a directly reported value is written with its original text.
 
-Per country: `_read_country_file` (first series per sector, warns when later series differ; summable check) -> `_levels_reported` -> `_select_for_country` loops years -> dict `{SortKey: (value, tier, sectors, Y/N)}`. `run_aggregation` merges dicts, maps onto master rows by `SortKey`, rewrites the whole sheet, restores numeric types with `_restore_types`.
+Per country: `_read_country_file` (first series per sector, warns when later series differ; summable check) -> `_levels_reported` -> `_select_for_country` loops years -> dict `{SortKey: (value, tier, sectors, levels, Y/N, break)}`. `run_aggregation` merges dicts, maps onto master rows by `SortKey`, rewrites the whole sheet, restores numeric types with `_restore_types`.
 
 ## Error handling
 
@@ -108,4 +108,4 @@ Per country: `_read_country_file` (first series per sector, warns when later ser
 
 ## Outside the package
 
-Companion-study replication materials are maintained separately (archived with releases up to v1.2.4). `cofog.ipynb`: notebook demo. `cofog_panel/gui.py` (root `gui.py` is a shim for `streamlit run gui.py` and the launchers): optional Streamlit page (extra `gui`, Streamlit 1.49 or later) that calls the same stage functions as `cli.run` for one built-in function with the default column names; each run works in a new temporary folder, so it always builds a new master (no `--overwrite-master` to offer). Launched by `run_gui.sh` / `run_gui.bat`. The code is MIT-licensed (`LICENSE.txt`); IMF data is not (`DATA_LICENSE.md`).
+`replication/` holds the scripts of the two studies, which keep the zero rule of 1.2.x. `cofog.ipynb`: notebook demo. `cofog_panel/gui.py` (root `gui.py` is a shim for `streamlit run gui.py` and the launchers): optional Streamlit page (extra `gui`, Streamlit 1.49 or later) that calls the same stage functions as `cli.run` for one built-in function with the default column names; each run works in a new temporary folder, so it always builds a new master (no `--overwrite-master` to offer). Launched by `run_gui.sh` / `run_gui.bat`. The code is MIT-licensed (`LICENSE.txt`); IMF data is not (`DATA_LICENSE.md`).

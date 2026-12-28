@@ -3,11 +3,11 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://github.com/trongtin142/cofog-panel/blob/main/LICENSE.txt)
 [![tests](https://github.com/trongtin142/cofog-panel/actions/workflows/tests.yml/badge.svg)](https://github.com/trongtin142/cofog-panel/actions/workflows/tests.yml)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.23511907.svg)](https://doi.org/10.5281/zenodo.23511907)
-[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/trongtin142/cofog-panel/blob/v1.2.4/cofog.ipynb)
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/trongtin142/cofog-panel/blob/v2.0.0/cofog.ipynb)
 
-COFOG-Panel builds a country-year panel for any COFOG division or group from a raw download (CSV or Excel) of the IMF Government Finance Statistics (GFS) dataset on expenditure by function of government. Countries report these data for different sets of government subsectors. The tool selects one value per country-year with a documented three-tier rule and records, next to every value, the tier, the sectors that entered it and whether it covers every level of government. A sheet `Provenance` in the output records the source file and its SHA-256, the IMF release date, the version and the command. The tool runs from the command line, in a browser page or from Python (`cofog_panel.build_panel`).
+COFOG-Panel builds a country-year panel for any COFOG division or group from a raw download (CSV or Excel) of the IMF Government Finance Statistics (GFS) dataset on expenditure by function of government. Countries report these data for different sets of government subsectors. The tool selects one value per country-year with a documented three-tier rule and records, next to every value, the tier, the sectors and levels of government that entered it, whether it covers every level that the country reports, and whether its definition changed. A sheet `Provenance` in the output records the source file and its SHA-256, the IMF release date, the version and the command. The tool runs from the command line, in a browser page or from Python (`cofog_panel.build_panel`).
 
-The DOI badge points to all versions of the software. Each release also has its own DOI, listed on the Zenodo page and in `CITATION.cff`. The Colab badge opens the notebook `cofog.ipynb` of release 1.2.4 in Google Colab, and the notebook installs that same tagged release.
+The DOI badge points to all versions of the software. Each release also has its own DOI, listed on the Zenodo page and in `CITATION.cff`. The Colab badge opens the notebook `cofog.ipynb` of release 2.0.0 in Google Colab, and the notebook installs that same tagged release.
 
 ## Quickstart (GUI)
 
@@ -18,7 +18,7 @@ For users who prefer a graphical interface (a browser page, no command line opti
 3. Start the application from that folder: on macOS or Linux run `bash run_gui.sh`, on Windows double-click `run_gui.bat`. The script creates a `.venv` folder, installs the package with the `gui` extra (`pip install -e ".[gui]"`, which adds Streamlit 1.49 or later) and opens the page.
 4. In the page, upload the IMF file (or the sample `data/sample/gfs_cofog_073_sample.csv`, with COFOG 07.3), choose the COFOG function, method and transformation in the sidebar, and click **Run Pipeline**. Download the master when it finishes. The page shows the reports and warnings of the stages (the same text the command line prints) in a run log, and the reason when a stage fails.
 
-With the package installed (`pip install "cofog-panel[gui] @ git+https://github.com/trongtin142/cofog-panel@v1.2.4"`, or `pip install -e ".[gui]"` in a clone), `cofog-panel gui` starts the same page, from any folder; `--port` and `--headless` set the port and keep the browser closed. The page is part of the package (`cofog_panel/gui.py`); `gui.py` at the root of the repository starts it for `streamlit run gui.py` and the launch scripts.
+With the package installed (`pip install "cofog-panel[gui] @ git+https://github.com/trongtin142/cofog-panel@v2.0.0"`, or `pip install -e ".[gui]"` in a clone), `cofog-panel gui` starts the same page, from any folder; `--port` and `--headless` set the port and keep the browser closed. The page is part of the package (`cofog_panel/gui.py`); `gui.py` at the root of the repository starts it for `streamlit run gui.py` and the launch scripts.
 
 The GUI runs the same five stages as `cofog-panel run` for one COFOG function from the built-in list, with the default column names, and writes the same `Provenance` sheet. It does not offer `--zero-as-missing`, `--check-ranges`, several functions, `--split-dir` or a country lookup in another format than `.xlsx`; use the command line for those. Each run builds a new master with one indicator: uploaded files and the result live in a temporary folder that is deleted when the run ends, so download the master from the page. To collect several indicators in one master, use `cofog-panel run` (Section 3).
 
@@ -40,7 +40,7 @@ On Windows, clone into a short path such as `C:\cofog-panel` and create the virt
 cofog-panel run --cofog 07.3 --source-file data/sample/gfs_cofog_073_sample.csv --output-dir output/sample --split-dir output/sample/splits
 ```
 
-`data/sample/gfs_cofog_073_sample.csv` (2.2 MB) holds the rows of the IMF release of 3 February 2026 for COFOG group 07.3 (hospital services) in per cent of GDP, for every country and sector, in the format of the IMF download. The command prints the SHA-256 of the file and writes `output/sample/COFOG_MASTER_SCHEMA.xlsx` (a folder of its own, so that the sample does not end up in the master of your own data): 2,437 filled country-years (T1 1,346, T2 300, T3 791; 633 flagged incomplete), the same as from the full February extract. `data/sample/README.md` gives its source, checksum and terms of use. Without a clone, download that one file from the repository (or from the archive of the release) and give its path.
+`data/sample/gfs_cofog_073_sample.csv` (2.2 MB) holds the rows of the IMF release of 3 February 2026 for COFOG group 07.3 (hospital services) in per cent of GDP, for every country and sector, in the format of the IMF download. The command prints the SHA-256 of the file and writes `output/sample/COFOG_MASTER_SCHEMA.xlsx` (a folder of its own, so that the sample does not end up in the master of your own data): 2,153 filled country-years (T1 1,346, T2 278, T3 529; 395 flagged incomplete), the same as from the full February extract. `data/sample/README.md` gives its source, checksum and terms of use. Without a clone, download that one file from the repository (or from the archive of the release) and give its path.
 
 **3. Download the IMF data** (once, a CSV file of about 530 MB for the release of 21 October 2026):
 
@@ -61,20 +61,20 @@ cofog-panel run --cofog 05
 
 The panel is written to `output/COFOG_MASTER_SCHEMA.xlsx` (sheet `MasterData`, with the sheet `Provenance` next to it). Five rows of the result:
 
-| SortKey | Country | Year | DATA_05 | SOURCE_TIER_05 | SOURCE_SECTORS_05 | SOURCE_COMPLETE_05 |
-| :--- | :--- | ---: | ---: | :--- | :--- | :--- |
-| ARG2002 | Argentina | 2002 | 0.018 | T2 | CGSS+SG | Y |
-| ARM2012 | Armenia | 2012 | 0.404 | T3 | BCG+LG | N |
-| ARM2013 | Armenia | 2013 | 0.349 | T1 | GG | Y |
-| ARM2014 | Armenia | 2014 | 0.097 | T3 | BCG | N |
-| DEU2015 | Germany | 2015 | 0.541 | T1 | GG | Y |
+| SortKey | Country | Year | DATA_05 | SOURCE_TIER_05 | SOURCE_SECTORS_05 | SOURCE_LEVELS_05 | SOURCE_REPORTED_COMPLETE_05 | SOURCE_BREAK_05 |
+| :--- | :--- | ---: | ---: | :--- | :--- | :--- | :--- | :--- |
+| ARG2002 | Argentina | 2002 | 0.018 | T2 | CGSS+SG | 2 (central+state) | Y | N |
+| ARM2012 | Armenia | 2012 | 0.404 | T3 | BCG+LG | 2 (central+local) | N | N |
+| ARM2013 | Armenia | 2013 | 0.349 | T1 | GG | GG | Y | Y |
+| ARM2014 | Armenia | 2014 | 0.097 | T3 | BCG | 1 (central) | N | Y |
+| DEU2015 | Germany | 2015 | 0.541 | T1 | GG | GG | Y | N |
 
 Values are in per cent of GDP (rounded here; the file keeps all digits). They come from the release published on 3 February 2026; a later download gives revised values.
 
 To reproduce these rows, run the command on the Excel download of the release of 3 February 2026 (SHA-256 `91e3db1bdb838f322dcbe648b133f511f3efe1921e50c8bc0d7621f512668cfe`, recorded in `replication/harmonisation/README.md`). The IMF has since replaced that release with revised values, so the portal now serves a different file; the February extract is archived at <https://doi.org/10.5281/zenodo.24192043> (step 3 above).
 
 * **T1**: general government (GG) as reported. **T2**: central government including social security (CGSS) plus the state and local levels that are reported. **T3**: the central government components (budgetary BCG, extrabudgetary EBCG, social security funds SSF) plus state (SG) and local (LG) government, when neither GG nor CGSS is reported.
-* **Y / N**: `Y` when the value covers every level of government that the country reports in its series; `N` when a level is missing (Armenia 2014 lacks the local level it reports in other years), so the value understates spending.
+* **Y / N**: `Y` when the value covers every level of government that the country reports in its series; `N` when a level is missing (Armenia 2014 lacks the local level it reports in other years), so the value understates spending. `Y` refers only to what the country reports: a country that reports central government alone gets `Y`, and `SOURCE_LEVELS_05` shows `1 (central)`.
 
 Other useful commands: `cofog-panel list-cofog` lists the COFOG codes and labels in the file, `cofog-panel list-sectors` the accepted `--sector` and `--filter-type` values, and `cofog-panel run --help` all options.
 
@@ -108,13 +108,15 @@ T2 and T3 are unconsolidated sums: transfers between levels of government (and, 
 | `--data-col` (default `DATA_<COFOG code>`, e.g. `DATA_05`, `DATA_07_3`) | Selected value, as a number |
 | `--tier-col` (default `SOURCE_TIER_<suffix>`) | T1, T2, T3, C1, C2 or D |
 | `--sectors-col` (default `SOURCE_SECTORS_<suffix>`) | Sectors that entered the value, e.g. `CGSS+LG` or `BCG+SG` |
-| `--complete-col` (default `SOURCE_COMPLETE_<suffix>`) | `Y` or `N` (see below) |
+| `--levels-col` (default `SOURCE_LEVELS_<suffix>`) | Levels of government in the value: `GG` (T1), or a count and names such as `1 (central)` or `2 (central+local)` |
+| `--reported-complete-col`, or `--complete-col` (default `SOURCE_REPORTED_COMPLETE_<suffix>`) | `Y` or `N`, relative to the levels the country reports (see below) |
+| `--break-col` (default `SOURCE_BREAK_<suffix>`) | `Y` when the tier or sectors differ from those of the country's previous year with a value, otherwise `N` |
 
-The data column is named after the COFOG code unless it is given: `--cofog 05` writes `DATA_05`, `--cofog 07.3` writes `DATA_07_3`, and a label is mapped to its code. The tier, sectors and completeness columns take the suffix of the data column (`DATA_05` gives `SOURCE_TIER_05`, `SOURCE_SECTORS_05` and `SOURCE_COMPLETE_05`), so that several indicators in one master keep separate provenance. A data column given as `DATA_NEW` writes `SOURCE_TIER`, `SOURCE_SECTORS` and `SOURCE_COMPLETE`, as in earlier versions. The tool warns when a run would replace a column that is already in the master.
+The data column is named after the COFOG code unless it is given: `--cofog 05` writes `DATA_05`, `--cofog 07.3` writes `DATA_07_3`, and a label is mapped to its code. The provenance columns take the suffix of the data column (`DATA_05` gives `SOURCE_TIER_05`, `SOURCE_SECTORS_05`, `SOURCE_LEVELS_05`, `SOURCE_REPORTED_COMPLETE_05` and `SOURCE_BREAK_05`), so that several indicators in one master keep separate provenance. A data column given as `DATA_NEW` writes them without a suffix (`SOURCE_TIER`, `SOURCE_SECTORS`, and so on). When an indicator of a 1.2.x master is rewritten, its `SOURCE_COMPLETE_<suffix>` column is removed. The tool warns when a run would replace a column that is already in the master.
 
 Completeness: a T2, T3 or C2 sum is `N` when it leaves out a level (state, local, social security funds, extrabudgetary central government) that the country reports in another year of the same series, or the central core. A T1 value is `N` when GG equals CGSS exactly while state or local government report positive spending in that year.
 
-Further rules: reported zeros are kept unless `--zero-as-missing` is given; `--check-ranges` (`aggregate`, `run`) lists selected values that are negative, or above 100 for percentage transformations, and keeps them; shares of total outlays are never summed, so they only give T1 values; the IMF codes KOS and WBG are mapped to the ISO codes XKX and PSE. Values in domestic currency are added only when the series of a country agree in `SCALE`, `UNIT` and `CURRENCY` (letter case ignored); otherwise the country gets reported values only (T1, C1, D) and `aggregate` prints a warning.
+Further rules: a reported zero of GG, CGSS (method C1) or a single sector is kept as a value. A constructed sum (T2, T3, C2) in which every component is zero is treated as missing; otherwise a reported zero counts as reported. `--keep-constructed-zeros` keeps the all-zero sums, and `--zero-as-missing` treats every zero as missing. `--consistent-definition` gives each country the one tier and set of sectors with the most years available and leaves its other years empty. `--csv` also writes the master as a CSV file next to the Excel file. Also, `--check-ranges` (`aggregate`, `run`) lists selected values that are negative, or above 100 for percentage transformations, and keeps them; shares of total outlays are never summed, so they only give T1 values; the IMF codes KOS and WBG are mapped to the ISO codes XKX and PSE. Values in domestic currency are added only when the series of a country agree in `SCALE`, `UNIT` and `CURRENCY` (letter case ignored); otherwise the country gets reported values only (T1, C1, D) and `aggregate` prints a warning.
 
 ### Provenance sheet
 
@@ -128,7 +130,7 @@ Further rules: reported zeros are kept unless `--zero-as-missing` is given; `--c
 | `Source file`, `Source SHA-256`, `Source size (bytes)` | Name, SHA-256 checksum (computed by the tool) and size of the IMF file that was read |
 | `PUBLICATION_DATE` | The IMF release date of the selected series, read from the file |
 | `COFOG`, `Transformation`, `Method (--sector)` | The function, transformation and method of the row |
-| `Columns created` | The data, tier, sectors and completeness columns written for it |
+| `Columns created` | The data and provenance columns written for it |
 
 `run` also prints the SHA-256 of the source file. Report it with the `PUBLICATION_DATE` when you cite the data: the IMF revises the dataset in place (Section 5). `MasterData` is the same as without the sheet, cell for cell. `cofog_panel.read_provenance(path)` reads the sheet into a DataFrame.
 
@@ -147,7 +149,7 @@ pip install -e ".[replication]"   # adds statsmodels, scipy, matplotlib, linearm
 
 `cofog-panel --version` prints the installed version.
 
-A tagged release also installs without a clone, from the tag (`pip install "git+https://github.com/trongtin142/cofog-panel@v1.2.4"`); add the `gui` extra for the browser interface (`pip install "cofog-panel[gui] @ git+https://github.com/trongtin142/cofog-panel@v1.2.4"`, then `cofog-panel gui`). The sample extract, the tests and `replication/` come with the repository.
+A tagged release also installs without a clone, from the tag (`pip install "git+https://github.com/trongtin142/cofog-panel@v2.0.0"`); add the `gui` extra for the browser interface (`pip install "cofog-panel[gui] @ git+https://github.com/trongtin142/cofog-panel@v2.0.0"`, then `cofog-panel gui`). The sample extract, the tests and `replication/` come with the repository.
 
 ### Windows (PowerShell)
 
@@ -169,9 +171,9 @@ cofog-panel run --cofog 05 `
 
 Defaults: `--source-file` is `data/gfs_raw_data.xlsx`, or `data/gfs_raw_data.csv` if there is no Excel file (relative to the current directory), `--lookup-file` is the country lookup bundled with the package, `--filter-type` is `"Percent of GDP"`, `--sector` is `"General government"` and the data column is named after the COFOG code. Only `--cofog` is required.
 
-A second indicator is added to the same master by running the command again: `cofog-panel run --cofog 07` adds `DATA_07`, `SOURCE_TIER_07`, `SOURCE_SECTORS_07` and `SOURCE_COMPLETE_07`. An existing master is kept and the new columns are added to it. `--overwrite-master` rebuilds the master from the lookup file instead, which deletes the indicator columns it holds; the tool prints a warning when it does so.
+A second indicator is added to the same master by running the command again: `cofog-panel run --cofog 07` adds `DATA_07`, `SOURCE_TIER_07`, `SOURCE_SECTORS_07`, `SOURCE_LEVELS_07`, `SOURCE_REPORTED_COMPLETE_07` and `SOURCE_BREAK_07`. An existing master is kept and the new columns are added to it. `--overwrite-master` rebuilds the master from the lookup file instead, which deletes the indicator columns it holds; the tool prints a warning when it does so.
 
-Several functions can be added in one command by repeating the option: `cofog-panel run --cofog 05 --cofog 07`. Stages 1-3 run once; stages 4 and 5 run for each function in turn, so the source file is read once per function. Each function gets its own split directory (`intermediate_splits/05`, `intermediate_splits/07`) and its own `DATA_<code>` and provenance columns, exactly as if `run` had been called once per function. All `--cofog` values are checked before any file is written. `--data-col`, `--tier-col`, `--sectors-col` and `--complete-col` cannot be combined with several `--cofog` values, and two values that name the same function are refused.
+Several functions can be added in one command by repeating the option: `cofog-panel run --cofog 05 --cofog 07`. Stages 1-3 run once; stages 4 and 5 run for each function in turn, so the source file is read once per function. Each function gets its own split directory (`intermediate_splits/05`, `intermediate_splits/07`) and its own `DATA_<code>` and provenance columns, exactly as if `run` had been called once per function. All `--cofog` values are checked before any file is written. `--data-col`, `--tier-col`, `--sectors-col`, `--levels-col`, `--reported-complete-col` and `--break-col` cannot be combined with several `--cofog` values, and two values that name the same function are refused.
 
 Options:
 
@@ -213,12 +215,12 @@ from cofog_panel import build_panel
 
 panel = build_panel("data/sample/gfs_cofog_073_sample.csv", "07.3")
 panel.head()
-#   iso3  country  year cofog     value tier sectors complete
-panel["tier"].value_counts()          # T1 1346, T3 791, T2 300
+#   iso3  country  year cofog     value tier sectors levels reported_complete series_break
+panel["tier"].value_counts()          # T1 1346, T3 529, T2 278
 panel.attrs["provenance"][0]["Source SHA-256"]
 ```
 
-Signature: `build_panel(source, cofog, *, start_year=1972, end_year=2025, zero_as_missing=False, filter_type="Percent of GDP", sector="General government", lookup_file=None, keep_empty=False, verbose=False)`. `cofog` is a code or label, or a list of them (one block of rows each); the other arguments mean what the options of `run` mean. Columns: `iso3`, `country`, `year`, `cofog`, `value`, `tier`, `sectors`, `complete`. `keep_empty=True` keeps the country-years without a value (every row of the master). `panel.attrs["provenance"]` holds the rows of the `Provenance` sheet (version, source file and SHA-256, `PUBLICATION_DATE`, options). An invalid option raises `cofog_panel.options.OptionError` (a `ValueError`, with the same message as the command line), a missing file `FileNotFoundError`, and a stage that fails `cofog_panel.PipelineError`, whose `log` attribute holds the reports of the stages; `verbose=True` prints them.
+Signature: `build_panel(source, cofog, *, start_year=1972, end_year=2025, zero_as_missing=False, constructed_zero_as_missing=True, consistent_definition=False, filter_type="Percent of GDP", sector="General government", lookup_file=None, keep_empty=False, verbose=False)`. `cofog` is a code or label, or a list of them (one block of rows each); the other arguments mean what the options of `run` mean. Columns: `iso3`, `country`, `year`, `cofog`, `value`, `tier`, `sectors`, `levels`, `reported_complete`, `series_break`. `keep_empty=True` keeps the country-years without a value (every row of the master). `panel.attrs["provenance"]` holds the rows of the `Provenance` sheet (version, source file and SHA-256, `PUBLICATION_DATE`, options). An invalid option raises `cofog_panel.options.OptionError` (a `ValueError`, with the same message as the command line), a missing file `FileNotFoundError`, and a stage that fails `cofog_panel.PipelineError`, whose `log` attribute holds the reports of the stages; `verbose=True` prints them.
 
 The selection rule itself can also be called from Python:
 
