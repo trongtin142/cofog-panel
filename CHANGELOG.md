@@ -8,6 +8,10 @@
 - `--format xlsx|csv|parquet` and a `--long` option for long-format output.
 - Stage functions that return data instead of printing, so that `build_panel` needs no temporary folder.
 
+## 2.0.0 (unreleased)
+
+- A reported zero counts as reported in constructed tiers (T2, T3, C2). Only a sum in which every component is zero is dropped. By default, values and tiers do not change. `SOURCE_SECTORS`, `SOURCE_LEVELS`, `SOURCE_REPORTED_COMPLETE` and `SOURCE_BREAK` now agree with `--keep-constructed-zeros` on every country-year that has a value. On the 07.3 sample, 232 flags `N` become 395 and 91 breaks become 100, because a level that reports only zeros now counts as reported. With `--consistent-definition`, a sum with a zero component can now match a definition, so some values differ. The replication scripts pass `constructed_zero_as_missing=False`, whose behaviour is unchanged.
+
 ## Unreleased
 
 The package code, the selection rule and every output of 1.2.4 are unchanged.

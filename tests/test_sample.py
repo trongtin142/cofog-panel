@@ -23,7 +23,7 @@ TABLE_2 = {
     "ZAF2009": (1.90184841686204, "T1", "GG", "GG", "Y", "N"),
 }
 TIERS = {"T1": 1346, "T2": 278, "T3": 529}
-FILLED, INCOMPLETE, MASTER_ROWS, COUNTRIES_WITH_VALUES = 2153, 232, 13500, 127
+FILLED, INCOMPLETE, MASTER_ROWS, COUNTRIES_WITH_VALUES = 2153, 395, 13500, 127
 
 pytestmark = pytest.mark.skipif(not SAMPLE.exists(), reason="data/sample comes with the repository and the sdist")
 
@@ -69,9 +69,9 @@ def test_sample_levels_distinguishes_central_only_from_multilevel(sample_run):
     constructed_complete = master[
         master["SOURCE_TIER_07_3"].isin(["T2", "T3"]) & (master["SOURCE_REPORTED_COMPLETE_07_3"] == "Y")
     ]
-    assert len(constructed_complete) == 575
-    assert int((constructed_complete["SOURCE_LEVELS_07_3"] == "1 (central)").sum()) == 534
-    assert int(constructed_complete["SOURCE_LEVELS_07_3"].str.startswith(("2 ", "3 ")).sum()) == 41
+    assert len(constructed_complete) == 412
+    assert int((constructed_complete["SOURCE_LEVELS_07_3"] == "1 (central)").sum()) == 370
+    assert int(constructed_complete["SOURCE_LEVELS_07_3"].str.startswith(("2 ", "3 ")).sum()) == 42
 
 
 def test_sample_drops_constructed_zeros_by_default_and_can_keep_them(sample_run):
@@ -79,7 +79,7 @@ def test_sample_drops_constructed_zeros_by_default_and_can_keep_them(sample_run)
     for year in range(2001, 2009):
         assert pd.isna(master.at[f"ZAF{year}", "DATA_07_3"])
     assert master.at["ZAF2009", "DATA_07_3"] == 1.90184841686204
-    assert int((master["SOURCE_BREAK_07_3"] == "Y").sum()) == 91
+    assert int((master["SOURCE_BREAK_07_3"] == "Y").sum()) == 100
 
     panel_kept = build_panel(SAMPLE, "07.3", constructed_zero_as_missing=False)
     assert len(panel_kept) == 2437
@@ -89,9 +89,17 @@ def test_sample_drops_constructed_zeros_by_default_and_can_keep_them(sample_run)
     assert (zaf2008["value"], zaf2008["tier"], zaf2008["sectors"]) == (0.0, "T3", "SSF+LG")
 
 
+def test_sample_lists_reported_zeros_like_the_run_that_keeps_them():
+    """Dropping all-zero sums must not change the value or provenance of any other country-year."""
+    columns = ["value", "tier", "sectors", "levels", "reported_complete"]
+    default, kept = (build_panel(SAMPLE, "07.3", constructed_zero_as_missing=flag).set_index(["iso3", "year"])
+                     for flag in (True, False))
+    assert default[columns].equals(kept.loc[default.index, columns])
+
+
 def test_sample_consistent_definition_eliminates_all_breaks():
     panel = build_panel(SAMPLE, "07.3", consistent_definition=True)
-    assert len(panel) == 2051
+    assert len(panel) == 2052
     assert int((panel["series_break"] == "Y").sum()) == 0
     npl = panel[panel["iso3"] == "NPL"]
     assert len(npl) == 13

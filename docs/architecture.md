@@ -72,7 +72,7 @@ Any single sector                  -> D
 ```
 
 - `summable=False` (any transformation other than Percent of GDP / Domestic currency, or Domestic currency with differing `SCALE`/`UNIT`/`CURRENCY` between the series of a country) allows T1, C1, D only. Shares of total outlays are never summed.
-- `constructed_zero_as_missing` (default `True`) drops zeros in constructed fallback tiers (T2, T3, C2) while keeping reported zeros in direct tiers (T1, C1, D); `zero_as_missing` drops zeros in every tier.
+- `constructed_zero_as_missing` (default `True`) drops a constructed sum (T2, T3, C2) only when every component is zero; a reported zero is otherwise listed among the sectors and counts as reported, and reported zeros in direct tiers (T1, C1, D) are kept; `zero_as_missing` drops zeros in every tier.
 - `check_ranges` (opt-in) only reports negative values and percentages above 100 after selection; it never changes a value.
 - `consistent_definition` (default `False`) holds each country to the single `(tier, sectors)` definition with the most available years (tie-broken by tier rank and level coverage), producing zero within-country breaks (`SOURCE_BREAK = N`).
 - `coverage_levels(tier, used)` records how many government levels (central, state, local) a value covers: `GG` for T1, or `<n> (<levels>)` such as `1 (central)` or `2 (central+local)`.
