@@ -465,7 +465,7 @@ def _harmonise(w: pd.DataFrame) -> pd.DataFrame:
     for i, row in enumerate(w.itertuples(index=False)):
         vals = {s: (None if pd.isna(v) else Decimal(repr(float(v)))) for s, v in zip(SECTORS, row)}
         levels = [s for s in COVERAGE_LEVELS if ever[s].iat[i]]
-        v, tier, used = resolve_value(vals)
+        v, tier, used = resolve_value(vals, constructed_zero_as_missing=False)
         recs.append((None if v is None else float(v), tier, is_complete(tier, used, levels, vals)))
     h = pd.DataFrame(recs, columns=["VALUE", "TIER", "COMPLETE"], index=w.index).join(w)
     h["EVER_SG"], h["EVER_LG"] = ever[SG], ever[LG]
