@@ -4,6 +4,8 @@ Reproduces all tables and figures of the environmental-spending study (the refer
 
 ## Run
 
+The scripts keep the zero rule of release 1.2.x: they call `resolve_value` with `constructed_zero_as_missing=False`, so reported zeros stay in the constructed tiers (T2, T3, C2). The package default differs since 2.0.0.
+
 ```bash
 pip install -e .[replication]
 python replication/harmonisation/evaluate_harmonisation.py   # builds the harmonised panel (needs data/gfs_raw_data.xlsx)

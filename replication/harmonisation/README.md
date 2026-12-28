@@ -24,6 +24,8 @@ Queries, download dates, checksums and licences: `data_ext/SOURCES.md` and `../.
 
 ## Run
 
+The scripts keep the zero rule of release 1.2.x: they call `resolve_value` with `constructed_zero_as_missing=False`, so reported zeros stay in the constructed tiers (T2, T3, C2). The package default differs since 2.0.0.
+
 From the repository root, in this order (the later scripts compare their results with the outputs of the earlier ones):
 
 ```bash
