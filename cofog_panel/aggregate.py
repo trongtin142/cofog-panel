@@ -401,6 +401,12 @@ def provenance_columns(data_col: str) -> Tuple[str, str]:
     return f"{DEFAULT_SECTORS_COL}_{suffix}", f"{DEFAULT_COMPLETE_COL}_{suffix}"
 
 
+def legacy_complete_column(data_col: str) -> str:
+    """Name of the completeness column of releases up to 1.2.4: DATA_07_3 -> SOURCE_COMPLETE_07_3."""
+    suffix = _suffix(data_col)
+    return "SOURCE_COMPLETE" if suffix is None else f"SOURCE_COMPLETE_{suffix}"
+
+
 def tier_column(data_col: str) -> str:
     suffix = _suffix(data_col)
     return DEFAULT_TIER_COL if suffix is None else f"{DEFAULT_TIER_COL}_{suffix}"
@@ -517,6 +523,13 @@ def run_aggregation(
     if replaced:
         print(f"⚠️ Columns already in the master are replaced by this indicator: {replaced}. "
               f"Use other --data-col/--tier-col/--sectors-col/--levels-col/--reported-complete-col/--break-col names to keep them.")
+
+    # A 1.2.x flag describes the values replaced here and would contradict the new one
+    legacy = legacy_complete_column(data_col_out)
+    if legacy in master.columns and legacy not in new_columns:
+        master = master.drop(columns=legacy)
+        print(f"⚠️ The column {legacy} of an earlier release is removed, because it describes the values being "
+              f"replaced. {complete_col_out} takes its place.")
 
     files = country_files(source_folder_path)
     print(f"📂 Found {len(files)} intermediate country files in {source_folder_path}.")

@@ -129,14 +129,14 @@ def harmonise(w: pd.DataFrame) -> pd.DataFrame:
     for i, (key, row) in enumerate(zip(w.index, w.itertuples(index=False))):
         vals = {s: _dec(v) for s, v in zip(SECTORS, row)}
         levels = [s for s in COVERAGE_LEVELS if ever[s].iat[i]]
-        v, tier, used = resolve_value(vals)
+        v, tier, used = resolve_value(vals, constructed_zero_as_missing=False)
         complete = is_complete(tier, used, levels, vals)
-        v_zam, tier_zam, _ = resolve_value(vals, zero_as_missing=True)
+        v_zam, tier_zam, _ = resolve_value(vals, zero_as_missing=True, constructed_zero_as_missing=False)
         # counterfactual T2: GG withheld
         no_gg = dict(vals, **{GG: None})
-        e2, t2, u2 = resolve_value(no_gg) if vals.get(CGSS) is not None else (None, "", [])
+        e2, t2, u2 = resolve_value(no_gg, constructed_zero_as_missing=False) if vals.get(CGSS) is not None else (None, "", [])
         # counterfactual T3: GG and CGSS withheld
-        e3, t3, u3 = resolve_value(dict(no_gg, **{CGSS: None}))
+        e3, t3, u3 = resolve_value(dict(no_gg, **{CGSS: None}), constructed_zero_as_missing=False)
         recs.append((*key, None if v is None else float(v), tier, _abbr(used), complete,
                      None if v_zam is None else float(v_zam), tier_zam,
                      None if e2 is None else float(e2), _abbr(u2), is_complete(t2, u2, levels) if e2 is not None else None,

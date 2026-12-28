@@ -498,3 +498,22 @@ def test_gui_command_without_streamlit_says_how_to_install_it(monkeypatch):
     result = runner.invoke(app, ["gui"])
     assert result.exit_code == 1
     assert "Streamlit is not installed" in result.output and 'cofog-panel[gui]' in result.output
+
+
+def test_aggregate_removes_the_completeness_column_of_a_1_2_master(extract):
+    """The old flag describes the replaced values, so it must not stay next to the new one."""
+    tmp, raw_path, lookup_path = extract
+    master_path, _ = seed_master(lookup_path, tmp)
+    env_dir, _ = split_data(raw_path, "Percent of GDP", {"05"}, tmp / "split_05")
+    old = pd.read_excel(master_path, sheet_name="MasterData")
+    old.assign(DATA_ENV=1.0, SOURCE_COMPLETE_ENV="Y", SOURCE_COMPLETE_07="Y").to_excel(
+        master_path, sheet_name="MasterData", index=False)
+
+    result = runner.invoke(app, ["aggregate", "--master-file", str(master_path), "--folder-path", str(env_dir),
+                                 "--data-col", "DATA_ENV"])
+
+    assert result.exit_code == 0, result.output
+    assert "SOURCE_COMPLETE_ENV of an earlier release is removed" in result.output
+    columns = set(_master(master_path).columns)
+    assert "SOURCE_COMPLETE_ENV" not in columns
+    assert {"SOURCE_REPORTED_COMPLETE_ENV", "SOURCE_COMPLETE_07"} <= columns  # other indicators are kept

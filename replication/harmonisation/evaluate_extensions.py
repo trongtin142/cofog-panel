@@ -135,7 +135,8 @@ def regions() -> pd.Series:
 def central_value(row) -> float:
     """Central government value a user takes without GG: CGSS, else CGXSS (or BCG + EBCG) + SSF (package C1/C2)."""
     vals = {s: eh._dec(row[s]) for s in eh.SECTORS}
-    v, _, _ = resolve_value(vals, sector_override="Central government including social security")
+    v, _, _ = resolve_value(vals, sector_override="Central government including social security",
+                            constructed_zero_as_missing=False)
     return np.nan if v is None else float(v)
 
 
