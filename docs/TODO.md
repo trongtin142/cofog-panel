@@ -21,7 +21,7 @@ Working list, easy to hard. Status: `[x]` done, `[ ]` open. Numbers in published
 - [ ] M4 Linter and type checker (ruff, mypy): needs a new dev dependency, ask first.
 - [x] M5 `run --cofog 05 --cofog 07`: stages 4-5 per function, one split subdirectory each (so the marker format is unchanged), same master as separate runs. The source is read once per function; a single scan for all functions is open.
 - [x] M6 Faster passing of the split files to aggregate: one CSV per country instead of xlsx (stdlib, no new dependency). Older `.xlsx` splits are still read.
-- [ ] M7 CSV/Parquet master next to the xlsx (planned).
+- [ ] M7 Parquet master next to the xlsx (planned). A CSV master and provenance file exist since 2.0.0 (`--csv`).
 
 ## Input validation (first batch done)
 

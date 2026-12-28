@@ -1,6 +1,6 @@
 """COFOG-Panel: harmonise IMF GFS COFOG data into reproducible country-year panels."""
 
-__version__ = "2.0.0"
+__version__ = "2.0.1"
 
 from .aggregate import coverage_levels, is_complete, resolve_value, run_aggregation  # noqa: E402
 from .checks import verify_cofog_format, verify_country_format  # noqa: E402

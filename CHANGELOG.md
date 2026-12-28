@@ -5,10 +5,35 @@
 - Cache: read the source Excel file once and keep a Parquet copy keyed by its SHA-256, with a `--no-cache` flag.
 - One pass over the extract for several `--cofog` values (since 1.1.0 the extract is read once per value).
 - Progress bar and summary table instead of one log line per country; `--quiet` and `--verbose` flags; no emoji, or safe handling of the console encoding on Windows.
-- `--format xlsx|csv|parquet` and a `--long` option for long-format output.
+- Parquet output and a `--long` option for long-format output (CSV output exists since 2.0.0, option `--csv`).
 - Stage functions that return data instead of printing, so that `build_panel` needs no temporary folder.
 
-## 2.0.0 (2026-12-28)
+## 2.0.1 (2026-12-28)
+
+First release of the 2.0 line on GitHub and Zenodo. The files of 2.0.0 on PyPI (26 December 2026) were built before the first three changes below. Values and tiers are the same in both; on constructed sums with a zero component, the sectors, levels and completeness flags of 2.0.1 agree with `--keep-constructed-zeros`, as described under 2.0.0.
+
+Changed since the 2.0.0 files on PyPI:
+
+- A reported zero counts as reported in constructed tiers (see the second paragraph of "Changed" under 2.0.0).
+- When `aggregate` rewrites an indicator of a 1.2.x master, it removes the old `SOURCE_COMPLETE_<s>` column.
+- The replication scripts pass `constructed_zero_as_missing=False` in every call of `resolve_value`, so their numbers are those of 1.2.4.
+- The help of `--keep-constructed-zeros` and the docstring of `build_panel` describe the 2.0 columns and zero rule.
+
+New:
+
+- `examples/compare_with_gg.py` hides the GG rows of an extract, rebuilds the panel from the subsectors and compares each constructed value with the reported GG value (README, "Constructed values against reported GG"). On the 07.3 sample, 1,181 country-years in 68 countries can be compared, and 76.2% of the constructed values lie within 10% of GG. `tests/test_compare_with_gg.py` checks these counts.
+
+Documentation:
+
+- Docstrings again for `resolve_value`, `run_aggregation`, `tier_column` and the per-country selection, and new ones for `coverage_levels`, `levels_column`, `break_column` and the choice of one definition per country.
+- The README, `DATA_LICENSE.md` and `data/sample/README.md` give the DOI of version 2 of the Zenodo record of the IMF extracts (https://doi.org/10.5281/zenodo.24207428). That version holds the Excel download of 3 February 2026 unchanged and the CSV download of 21 October 2026; version 1 (https://doi.org/10.5281/zenodo.24192043) holds the February file only.
+- `CITATION.cff` takes the title of the software article: "COFOG-Panel: traceable cross-country panels of government expenditure by function from IMF GFS data".
+- The README describes the install from PyPI, and the T3 row of the selection rule names the central components that are summed (budgetary central government alone is the most common case). The replication section states that `replication/` is not part of the installed package.
+- The notebook, the Colab badge and the install commands point to v2.0.1.
+
+The selection rule, the defaults and every output of the package are those of 2.0.0 on GitHub (commit cc312d9).
+
+## 2.0.0 (2026-12-26, PyPI only)
 
 Breaking changes:
 

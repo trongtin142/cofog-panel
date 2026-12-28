@@ -5,3 +5,5 @@ include data/country_codes.xlsx
 # Sample extract (COFOG 07.3, IMF release of 3 February 2026) for the quick start and tests/test_sample.py
 include data/sample/gfs_cofog_073_sample.csv data/sample/README.md data/sample/make_sample.py
 recursive-include tests *.py
+# Comparison of constructed values with reported GG, used by tests/test_compare_with_gg.py
+include examples/compare_with_gg.py

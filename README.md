@@ -3,11 +3,11 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://github.com/trongtin142/cofog-panel/blob/main/LICENSE.txt)
 [![tests](https://github.com/trongtin142/cofog-panel/actions/workflows/tests.yml/badge.svg)](https://github.com/trongtin142/cofog-panel/actions/workflows/tests.yml)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.23511907.svg)](https://doi.org/10.5281/zenodo.23511907)
-[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/trongtin142/cofog-panel/blob/v2.0.0/cofog.ipynb)
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/trongtin142/cofog-panel/blob/v2.0.1/cofog.ipynb)
 
 COFOG-Panel builds a country-year panel for any COFOG division or group from a raw download (CSV or Excel) of the IMF Government Finance Statistics (GFS) dataset on expenditure by function of government. Countries report these data for different sets of government subsectors. The tool selects one value per country-year with a documented three-tier rule and records, next to every value, the tier, the sectors and levels of government that entered it, whether it covers every level that the country reports, and whether its definition changed. A sheet `Provenance` in the output records the source file and its SHA-256, the IMF release date, the version and the command. The tool runs from the command line, in a browser page or from Python (`cofog_panel.build_panel`).
 
-The DOI badge points to all versions of the software. Each release also has its own DOI, listed on the Zenodo page and in `CITATION.cff`. The Colab badge opens the notebook `cofog.ipynb` of release 2.0.0 in Google Colab, and the notebook installs that same tagged release.
+The DOI badge points to all versions of the software. Each release also has its own DOI, listed on the Zenodo page and in `CITATION.cff`. The Colab badge opens the notebook `cofog.ipynb` of release 2.0.1 in Google Colab, and the notebook installs that same tagged release.
 
 ## Quickstart (GUI)
 
@@ -18,7 +18,7 @@ For users who prefer a graphical interface (a browser page, no command line opti
 3. Start the application from that folder: on macOS or Linux run `bash run_gui.sh`, on Windows double-click `run_gui.bat`. The script creates a `.venv` folder, installs the package with the `gui` extra (`pip install -e ".[gui]"`, which adds Streamlit 1.49 or later) and opens the page.
 4. In the page, upload the IMF file (or the sample `data/sample/gfs_cofog_073_sample.csv`, with COFOG 07.3), choose the COFOG function, method and transformation in the sidebar, and click **Run Pipeline**. Download the master when it finishes. The page shows the reports and warnings of the stages (the same text the command line prints) in a run log, and the reason when a stage fails.
 
-With the package installed (`pip install "cofog-panel[gui] @ git+https://github.com/trongtin142/cofog-panel@v2.0.0"`, or `pip install -e ".[gui]"` in a clone), `cofog-panel gui` starts the same page, from any folder; `--port` and `--headless` set the port and keep the browser closed. The page is part of the package (`cofog_panel/gui.py`); `gui.py` at the root of the repository starts it for `streamlit run gui.py` and the launch scripts.
+With the package installed (`pip install "cofog-panel[gui] @ git+https://github.com/trongtin142/cofog-panel@v2.0.1"`, or `pip install -e ".[gui]"` in a clone), `cofog-panel gui` starts the same page, from any folder; `--port` and `--headless` set the port and keep the browser closed. The page is part of the package (`cofog_panel/gui.py`); `gui.py` at the root of the repository starts it for `streamlit run gui.py` and the launch scripts.
 
 The GUI runs the same five stages as `cofog-panel run` for one COFOG function from the built-in list, with the default column names, and writes the same `Provenance` sheet. It does not offer `--zero-as-missing`, `--check-ranges`, several functions, `--split-dir` or a country lookup in another format than `.xlsx`; use the command line for those. Each run builds a new master with one indicator: uploaded files and the result live in a temporary folder that is deleted when the run ends, so download the master from the page. To collect several indicators in one master, use `cofog-panel run` (Section 3).
 
@@ -51,7 +51,7 @@ cofog-panel run --cofog 07.3 --source-file data/sample/gfs_cofog_073_sample.csv 
 
 An Excel download (`data/gfs_raw_data.xlsx`) works as well and is used when both files exist; the CSV file is read much faster.
 
-The portal serves the current release only. To work with the release of 3 February 2026, on which the analyses of the two studies in `replication/` and the examples below rest, download the archived copy `imf_gfs_cofog_2026-02-03.xlsx` from its Zenodo record, <https://doi.org/10.5281/zenodo.24192043> (an unaltered copy of the IMF Excel download under the IMF terms, 58,389,314 bytes, SHA-256 `91e3db1bdb838f322dcbe648b133f511f3efe1921e50c8bc0d7621f512668cfe`), and save it as `data/gfs_raw_data.xlsx`.
+The portal serves the current release only. To work with the release of 3 February 2026, on which the analyses of the two studies in `replication/` and the examples below rest, download the archived copy `imf_gfs_cofog_2026-02-03.xlsx` from its Zenodo record, <https://doi.org/10.5281/zenodo.24207428> (an unaltered copy of the IMF Excel download under the IMF terms, 58,389,314 bytes, SHA-256 `91e3db1bdb838f322dcbe648b133f511f3efe1921e50c8bc0d7621f512668cfe`), and save it as `data/gfs_raw_data.xlsx`.
 
 **4. Run** one command, here for environmental protection (COFOG 05):
 
@@ -71,7 +71,7 @@ The panel is written to `output/COFOG_MASTER_SCHEMA.xlsx` (sheet `MasterData`, w
 
 Values are in per cent of GDP (rounded here; the file keeps all digits). They come from the release published on 3 February 2026; a later download gives revised values.
 
-To reproduce these rows, run the command on the Excel download of the release of 3 February 2026 (SHA-256 `91e3db1bdb838f322dcbe648b133f511f3efe1921e50c8bc0d7621f512668cfe`, recorded in `replication/harmonisation/README.md`). The IMF has since replaced that release with revised values, so the portal now serves a different file; the February extract is archived at <https://doi.org/10.5281/zenodo.24192043> (step 3 above).
+To reproduce these rows, run the command on the Excel download of the release of 3 February 2026 (SHA-256 `91e3db1bdb838f322dcbe648b133f511f3efe1921e50c8bc0d7621f512668cfe`, recorded in `replication/harmonisation/README.md`). The IMF has since replaced that release with revised values, so the portal now serves a different file; the February extract is archived at <https://doi.org/10.5281/zenodo.24207428> (step 3 above).
 
 * **T1**: general government (GG) as reported. **T2**: central government including social security (CGSS) plus the state and local levels that are reported. **T3**: the central government components (budgetary BCG, extrabudgetary EBCG, social security funds SSF) plus state (SG) and local (LG) government, when neither GG nor CGSS is reported.
 * **Y / N**: `Y` when the value covers every level of government that the country reports in its series; `N` when a level is missing (Armenia 2014 lacks the local level it reports in other years), so the value understates spending. `Y` refers only to what the country reports: a country that reports central government alone gets `Y`, and `SOURCE_LEVELS_05` shows `1 (central)`.
@@ -96,7 +96,7 @@ The pipeline runs on local files (an Excel master and one CSV file per country b
 | :--- | :--- |
 | T1 | General government (GG), if reported |
 | T2 | otherwise, if central government including social security (CGSS) is reported: CGSS + state + local |
-| T3 | otherwise: central government excluding social security (or, if that is not reported, budgetary + extrabudgetary central government) + social security funds + state + local, over the sectors reported |
+| T3 | otherwise: central government excluding social security (or, if that is not reported, whichever of budgetary and extrabudgetary central government is reported) + social security funds + state + local, over the sectors reported. Budgetary central government alone is the most common case |
 
 T2 and T3 are unconsolidated sums: transfers between levels of government (and, in T3, between central government units) that are recorded under the same function are counted twice. Two other methods are available: `--sector "Central government including social security"` (C1 = CGSS, C2 = central core + social security funds) and any single sector name (D = that sector alone).
 
@@ -134,6 +134,16 @@ Further rules: a reported zero of GG, CGSS (method C1) or a single sector is kep
 
 `run` also prints the SHA-256 of the source file. Report it with the `PUBLICATION_DATE` when you cite the data: the IMF revises the dataset in place (Section 5). `MasterData` is the same as without the sheet, cell for cell. `cofog_panel.read_provenance(path)` reads the sheet into a DataFrame.
 
+### Constructed values against reported GG
+
+Where a country reports both GG and its subsectors, the tool can show how far a constructed value departs from GG. `examples/compare_with_gg.py` hides the GG rows of an extract, builds the panel again from the subsectors, and compares each constructed value with the GG value that was hidden:
+
+```bash
+python examples/compare_with_gg.py data/sample/gfs_cofog_073_sample.csv 07.3 --pairs output/pairs_07_3.csv
+```
+
+On the sample, 1,181 country-years in 68 countries can be compared. The constructed value lies within 10% of GG in 76.2% of them, exceeds GG by more than 10% in 23.8% and falls more than 10% below it in none, because the sums are unconsolidated. The gap differs by function: on the full February extract it is small for defence and public order and large for general public services, which hold transfers between levels of government.
+
 ## 2. Installation
 
 ```bash
@@ -149,7 +159,9 @@ pip install -e ".[replication]"   # adds statsmodels, scipy, matplotlib, linearm
 
 `cofog-panel --version` prints the installed version.
 
-A tagged release also installs without a clone, from the tag (`pip install "git+https://github.com/trongtin142/cofog-panel@v2.0.0"`); add the `gui` extra for the browser interface (`pip install "cofog-panel[gui] @ git+https://github.com/trongtin142/cofog-panel@v2.0.0"`, then `cofog-panel gui`). The sample extract, the tests and `replication/` come with the repository.
+Released versions are also on PyPI: `pip install cofog-panel` installs the command-line tool and the Python functions, and `pip install "cofog-panel[gui]"` adds the browser interface. The PyPI package holds the code only; the sample extract, the tests, `examples/` and `replication/` come with the repository. Use 2.0.1 or later: the 2.0.0 files on PyPI predate three changes listed in `CHANGELOG.md`.
+
+A tagged release also installs without a clone, from the tag (`pip install "git+https://github.com/trongtin142/cofog-panel@v2.0.1"`); add the `gui` extra for the browser interface (`pip install "cofog-panel[gui] @ git+https://github.com/trongtin142/cofog-panel@v2.0.1"`, then `cofog-panel gui`). The sample extract, the tests and `replication/` come with the repository.
 
 ### Windows (PowerShell)
 
@@ -247,7 +259,7 @@ Run the tests from the repository root. The `gui` extra adds Streamlit, which th
 
 ## 5. Data
 
-The source file can be the CSV or the Excel download of IMF.STA:GFS_COFOG; both have the same columns and give the same panel. The IMF revises the dataset in place: a download made on 21 October 2026 still carries the version number 11.0.0 but has a new `PUBLICATION_DATE` and revised values. Keep the downloaded file with your results and report its `PUBLICATION_DATE` (a column of the file) when you cite the data. An unaltered copy of the release of 3 February 2026 is archived at <https://doi.org/10.5281/zenodo.24192043> (file `imf_gfs_cofog_2026-02-03.xlsx`); save it as `data/gfs_raw_data.xlsx` to reproduce results based on that release. `split` warns if the selected series carry several dates, and `aggregate` prints the date it recorded.
+The source file can be the CSV or the Excel download of IMF.STA:GFS_COFOG; both have the same columns and give the same panel. The IMF revises the dataset in place: a download made on 21 October 2026 still carries the version number 11.0.0 but has a new `PUBLICATION_DATE` and revised values. Keep the downloaded file with your results and report its `PUBLICATION_DATE` (a column of the file) when you cite the data. An unaltered copy of the release of 3 February 2026 is archived at <https://doi.org/10.5281/zenodo.24207428> (file `imf_gfs_cofog_2026-02-03.xlsx`, next to the CSV download of the release of 21 October 2026); save it as `data/gfs_raw_data.xlsx` to reproduce results based on that release. `split` warns if the selected series carry several dates, and `aggregate` prints the date it recorded.
 
 `data/sample/gfs_cofog_073_sample.csv` is a small extract of the release of 3 February 2026 (COFOG group 07.3 in per cent of GDP, all countries and sectors), distributed under the IMF terms with its checksum and source in `data/sample/README.md`, for trying the tool and for the tests.
 
@@ -255,7 +267,7 @@ The country lookup (`data/country_codes.xlsx`, also bundled in the package as `c
 
 ## 6. Replication
 
-`replication/` holds the scripts that reproduce the analyses that use COFOG-Panel, each with its own README listing commands, runtimes and outputs. They need the `[replication]` extra. `replication/harmonisation/` reproduces the harmonisation study, its further analyses (recording of consolidation, grant flows) and the redistributive effect of health and education spending; `replication/environment/` reproduces the environmental-spending study.
+`replication/` holds the scripts that reproduce the analyses that use COFOG-Panel, each with its own README listing commands, runtimes and outputs. They need the `[replication]` extra. `replication/harmonisation/` reproduces the harmonisation study, its further analyses (recording of consolidation, grant flows) and the redistributive effect of health and education spending; `replication/environment/` reproduces the environmental-spending study. The folders are not part of the installed package. They stay in this repository, at the releases that the two studies cite, until the studies are published, and then move to repositories of their own.
 
 ## 7. Feedback and testing
 

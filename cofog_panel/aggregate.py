@@ -3,8 +3,10 @@ Stage 5: apply the selection rule to every country file of a split and write the
 values, with their provenance, as new columns of the master panel.
 
 For each country-year the rule picks one value from the reported sectors (resolve_value) and
-records the tier, the contributing sectors and whether the value covers every level of
-government that the country reports in its series (is_complete).
+records the tier, the contributing sectors, the levels of government in the value
+(coverage_levels), whether the value covers every level of government that the country reports
+in its series (is_complete) and whether its definition differs from the country's previous year
+with a value.
 """
 import re
 from decimal import Decimal, InvalidOperation, localcontext
@@ -75,6 +77,7 @@ def _central_core(values: Dict[str, Optional[Decimal]]) -> List[str]:
 
 
 def _drop_zeros(values: Dict[str, Optional[Decimal]]) -> Dict[str, Optional[Decimal]]:
+    """Copy of values in which every zero is replaced by None."""
     return {k: (None if v is not None and v == 0 else v) for k, v in values.items()}
 
 
@@ -85,6 +88,25 @@ def resolve_value(
     summable: bool = True,
     constructed_zero_as_missing: bool = True,
 ) -> Tuple[Optional[Decimal], str, List[str]]:
+    """
+    Select one value for a country-year from its sector values.
+
+    `values` maps lower-case sector names to Decimal or None. Returns (value, tier, sectors),
+    where sectors lists the sectors that entered the value and tier is one of:
+      T1 = General government reported
+      T2 = Central gov. incl. social security + State + Local (unconsolidated sum)
+      T3 = the central components that are reported (CGXSS, or else BCG and/or EBCG)
+           + Social security funds + State + Local (unconsolidated sum)
+      C1 = Central gov. incl. social security reported
+      C2 = the central components that are reported + Social security funds (unconsolidated sum)
+      D  = value of the directly requested sector
+      "" = no value
+    A sum (T2, T3, C2) in which every component is zero is treated as missing unless
+    constructed_zero_as_missing is False; a zero component of a sum with a non-zero component
+    is listed among the sectors. Reported zeros of T1, C1 and D count as values unless
+    zero_as_missing is set, which drops zeros in every sector. When the values cannot be
+    summed (summable=False), only T1, C1 and D can be returned.
+    """
     if zero_as_missing:
         values = _drop_zeros(values)
     # What a constructed sum may rest on. A reported zero is still listed among the sectors of a sum;
@@ -180,6 +202,11 @@ def is_complete(
 
 
 def coverage_levels(tier: str, used: List[str]) -> str:
+    """
+    Levels of government in a value: "GG" for T1, otherwise the number and names of the levels
+    among central, state and local, for example "1 (central)" or "2 (central+local)". Any of
+    CGSS, CGXSS, BCG, EBCG and SSF counts as central. Returns "" when there is no value.
+    """
     if not tier:
         return ""
     if tier == "T1":
@@ -296,6 +323,12 @@ def _pick_consistent_definition(
     zero_as_missing: bool,
     constructed_zero_as_missing: bool,
 ) -> Tuple[str, List[str], List[str]]:
+    """
+    The (tier, sectors) definition that gives a country the most years with every sector of the
+    definition present, among the definitions the rule selects in some year. Ties go to the
+    higher tier (T1 > T2 > T3), then to more levels of government and more sectors. Returns the
+    tier, the sectors and the years that match it.
+    """
     best_key = None
     best_choice = ("", [], [])
     for tier, sectors in candidates:
@@ -324,6 +357,11 @@ def _select_for_country(
     constructed_zero_as_missing: bool = True,
     consistent_definition: bool = False,
 ) -> Dict[str, Tuple[str, str, str, str, str, str]]:
+    """
+    {SortKey: (value text, tier, sectors, levels, Y/N, break Y/N)} for the years of one country
+    with a value. With consistent_definition, every year uses the single definition chosen by
+    _pick_consistent_definition, and the other years are left empty.
+    """
     levels = _levels_reported(cells, zero_as_missing)
     direct_key = {"T1": GG, "C1": CGSS, "D": str(sector_override).lower()}
     ordered_years = sorted(cells.columns, key=int)
@@ -392,8 +430,8 @@ def _suffix(data_col: str) -> Optional[str]:
 def provenance_columns(data_col: str) -> Tuple[str, str]:
     """
     Default names of the sectors and completeness columns for a data column:
-    DATA_ENV -> (SOURCE_SECTORS_ENV, SOURCE_COMPLETE_ENV), ENV -> (SOURCE_SECTORS_ENV, ...).
-    The data column DATA_NEW keeps the unsuffixed names SOURCE_SECTORS and SOURCE_COMPLETE.
+    DATA_ENV -> (SOURCE_SECTORS_ENV, SOURCE_REPORTED_COMPLETE_ENV), ENV -> (SOURCE_SECTORS_ENV, ...).
+    The data column DATA_NEW keeps the unsuffixed names SOURCE_SECTORS and SOURCE_REPORTED_COMPLETE.
     """
     suffix = _suffix(data_col)
     if suffix is None:
@@ -408,16 +446,19 @@ def legacy_complete_column(data_col: str) -> str:
 
 
 def tier_column(data_col: str) -> str:
+    """Default tier column for a data column: DATA_05 -> SOURCE_TIER_05, DATA_NEW -> SOURCE_TIER."""
     suffix = _suffix(data_col)
     return DEFAULT_TIER_COL if suffix is None else f"{DEFAULT_TIER_COL}_{suffix}"
 
 
 def levels_column(data_col: str) -> str:
+    """Default levels column for a data column: DATA_05 -> SOURCE_LEVELS_05, DATA_NEW -> SOURCE_LEVELS."""
     suffix = _suffix(data_col)
     return DEFAULT_LEVELS_COL if suffix is None else f"{DEFAULT_LEVELS_COL}_{suffix}"
 
 
 def break_column(data_col: str) -> str:
+    """Default break column for a data column: DATA_05 -> SOURCE_BREAK_05, DATA_NEW -> SOURCE_BREAK."""
     suffix = _suffix(data_col)
     return DEFAULT_BREAK_COL if suffix is None else f"{DEFAULT_BREAK_COL}_{suffix}"
 
@@ -485,6 +526,21 @@ def run_aggregation(
     consistent_definition: bool = False,
     csv_out: bool = False,
 ) -> bool:
+    """
+    Fill data_col_out and its provenance columns (tier, sectors, levels, reported completeness and
+    break) in the master from the country files in source_folder_path. Other columns of the master
+    (earlier indicators) are kept, except the SOURCE_COMPLETE column that a 1.2.x release wrote
+    for the same data column.
+
+    The provenance column names default to names derived from data_col_out (see tier_column,
+    provenance_columns, levels_column and break_column), so that two indicators in one master
+    keep separate provenance. constructed_zero_as_missing (default True) treats a sum whose
+    components are all zero as missing, zero_as_missing drops zeros in every tier, and
+    consistent_definition holds each country to one (tier, sectors) definition. With
+    check_ranges, negative values and percentages above 100 are listed (nothing is changed).
+    With csv_out, the master sheet is also written as a CSV file next to the Excel file.
+    Returns False if the master cannot be read or written, or if any country file fails.
+    """
     default_sectors, default_complete = provenance_columns(data_col_out)
     tier_col_out = tier_col_out or tier_column(data_col_out)
     sectors_col_out = sectors_col_out or default_sectors
