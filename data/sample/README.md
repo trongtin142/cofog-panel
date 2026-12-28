@@ -6,7 +6,7 @@
 cofog-panel run --cofog 07.3 --source-file data/sample/gfs_cofog_073_sample.csv --output-dir output/sample --split-dir output/sample/splits
 ```
 
-The sheet MasterData it gives is that of the full extract for this group, cell for cell: 2,437 filled country-years of 13,500 (T1 1,346, T2 300, T3 791; 633 flagged incomplete) in 135 countries. `tests/test_sample.py` checks these counts and six example rows with their provenance (one of each kind: T1, T2 and T3 values, complete and incomplete, a reported zero).
+The sheet MasterData it gives is that of the full extract for this group, cell for cell: 2,153 filled country-years of 13,500 (T1 1,346, T2 278, T3 529; 395 flagged incomplete) in 127 countries. `tests/test_sample.py` checks these counts and six example rows with their provenance (one of each kind: T1, T2 and T3 values, complete and incomplete).
 
 | | |
 | :--- | :--- |

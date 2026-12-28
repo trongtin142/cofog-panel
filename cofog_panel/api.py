@@ -57,8 +57,9 @@ def build_panel(
 
     Returns one row per country, year and function with a value (every panel row with
     keep_empty=True), in the order of the master: columns iso3, country, year, cofog, value, tier,
-    sectors, complete. `value` is the number written to the master; tier, sectors and complete are its
-    provenance (T1/T2/T3/C1/C2/D, e.g. 'CGSS+LG', 'Y'/'N'). `df.attrs["provenance"]` holds the rows of
+    sectors, levels, reported_complete, series_break. `value` is the number written to the master; the
+    other four are its provenance (T1/T2/T3/C1/C2/D, e.g. 'CGSS+LG', '2 (central+local)', 'Y'/'N'), and
+    series_break is 'Y' where the tier or sectors change within a country. `df.attrs["provenance"]` holds the rows of
     the master's Provenance sheet (version, source SHA-256, PUBLICATION_DATE, options), as dicts.
 
     Raises FileNotFoundError for a missing source file, cofog_panel.options.OptionError (a ValueError)
