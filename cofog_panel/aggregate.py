@@ -87,26 +87,39 @@ def resolve_value(
 ) -> Tuple[Optional[Decimal], str, List[str]]:
     if zero_as_missing:
         values = _drop_zeros(values)
-    constructed = _drop_zeros(values) if (constructed_zero_as_missing and not zero_as_missing) else values
+    # What a constructed sum may rest on. A reported zero is still listed among the sectors of a sum;
+    # only a sum in which every component is zero is dropped.
+    constructed = _drop_zeros(values) if constructed_zero_as_missing else values
+
+    def central_core() -> List[str]:
+        core = _central_core(constructed)
+        return core if any(constructed.get(s) is not None for s in core) else _central_core(values)
+
+    def constructed_sum(tier: str, sectors: List[str]) -> Tuple[Optional[Decimal], str, List[str]]:
+        total = _sum_present(constructed, sectors)[0]
+        if total is None:
+            return None, "", []
+        return total, tier, _sum_present(values, sectors)[1]
 
     if sector_override == "General government":
         if values.get(GG) is not None:
             return values[GG], "T1", [GG]
         if not summable:
             return None, "", []
-        if constructed.get(CGSS) is not None:
-            total, used = _sum_present(constructed, T2_SECTORS)
-            return total, "T2", used
-        total, used = _sum_present(constructed, _central_core(constructed) + [SSF, SG, LG])
-        return (total, "T3", used) if total is not None else (None, "", [])
+        # A zero CGSS is passed over only when the central components hold a non-zero value
+        components = [CGXSS, BCG, EBCG, SSF]
+        if constructed.get(CGSS) is not None or (
+            values.get(CGSS) is not None and _sum_present(constructed, components)[0] is None
+        ):
+            return constructed_sum("T2", T2_SECTORS)
+        return constructed_sum("T3", central_core() + [SSF, SG, LG])
 
     if sector_override == "Central government including social security":
         if values.get(CGSS) is not None:
             return values[CGSS], "C1", [CGSS]
         if not summable:
             return None, "", []
-        total, used = _sum_present(constructed, _central_core(constructed) + [SSF])
-        return (total, "C2", used) if total is not None else (None, "", [])
+        return constructed_sum("C2", central_core() + [SSF])
 
     if sector_override in DIRECT_SECTORS:
         key = sector_override.lower()
@@ -286,11 +299,11 @@ def _pick_consistent_definition(
     best_key = None
     best_choice = ("", [], [])
     for tier, sectors in candidates:
-        drop_zeros = zero_as_missing or (constructed_zero_as_missing and tier not in _DIRECT_TIERS)
+        drop_all_zero = constructed_zero_as_missing and tier not in _DIRECT_TIERS
         matched = []
         for year in ordered_years:
-            src = _drop_zeros(yearly_values[year]) if drop_zeros else yearly_values[year]
-            if all(src.get(s) is not None for s in sectors):
+            src = _drop_zeros(yearly_values[year]) if zero_as_missing else yearly_values[year]
+            if all(src.get(s) is not None for s in sectors) and not (drop_all_zero and all(src[s] == 0 for s in sectors)):
                 matched.append(year)
         n_levels = 4 if tier == "T1" else len({
             "central" if s in CENTRAL_SECTORS else s for s in sectors
@@ -311,7 +324,7 @@ def _select_for_country(
     constructed_zero_as_missing: bool = True,
     consistent_definition: bool = False,
 ) -> Dict[str, Tuple[str, str, str, str, str, str]]:
-    levels = _levels_reported(cells, zero_as_missing or constructed_zero_as_missing)
+    levels = _levels_reported(cells, zero_as_missing)
     direct_key = {"T1": GG, "C1": CGSS, "D": str(sector_override).lower()}
     ordered_years = sorted(cells.columns, key=int)
     yearly_values: Dict[str, Dict[str, Optional[Decimal]]] = {}
@@ -333,13 +346,12 @@ def _select_for_country(
         best_tier, best_used, matched_years = _pick_consistent_definition(
             ordered_years, yearly_values, sorted(candidates), zero_as_missing, constructed_zero_as_missing
         )
-        drop_zeros = zero_as_missing or (constructed_zero_as_missing and best_tier not in _DIRECT_TIERS)
         for year in matched_years:
             values = yearly_values[year]
             if best_tier in direct_key:
                 text = str(cells.at[direct_key[best_tier], year]).strip()
             else:
-                src = _drop_zeros(values) if drop_zeros else values
+                src = _drop_zeros(values) if zero_as_missing else values
                 total, _ = _sum_present(src, best_used)
                 text = _plain(total)
             chosen_years[year] = (text, best_tier, best_used)

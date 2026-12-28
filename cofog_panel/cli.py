@@ -106,8 +106,8 @@ ConsistentDefinition = Annotated[bool, typer.Option(
 ZeroAsMissing = Annotated[bool, typer.Option(
     "--zero-as-missing", help="Treat reported zeros as not reported in every tier, including direct tiers (T1, C1, D).")]
 KeepConstructedZeros = Annotated[bool, typer.Option(
-    "--keep-constructed-zeros", help="Keep reported zeros in constructed fallback tiers (T2, T3, C2). "
-                                     "By default, zeros are treated as missing in constructed tiers.")]
+    "--keep-constructed-zeros", help="Keep constructed sums (T2, T3, C2) in which every component is zero. "
+                                     "By default, those sums are treated as missing.")]
 CheckRanges = Annotated[bool, typer.Option(
     "--check-ranges", help="List selected values that are negative, or above 100 for percentages (values are kept).")]
 CsvOut = Annotated[bool, typer.Option(

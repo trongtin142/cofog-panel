@@ -42,8 +42,8 @@ def test_zero_as_missing_drops_all_zero_series():
 def test_constructed_tiers_drop_zeros_by_default():
     assert resolve_value({EBCG: D(0), SSF: D(0), LG: D(0)}) == (None, "", [])
     assert resolve_value({CGSS: D(0), LG: D(0)}) == (None, "", [])
-    assert resolve_value({BCG: D("0.5"), LG: D(0)}) == (D("0.5"), "T3", [BCG])
-    assert resolve_value({CGSS: D(0), LG: D("0.2")}) == (D("0.2"), "T3", [LG])
+    assert resolve_value({BCG: D("0.5"), LG: D(0)}) == (D("0.5"), "T3", [BCG, LG])
+    assert resolve_value({CGSS: D(0), LG: D("0.2")}) == (D("0.2"), "T2", [CGSS, LG])
     assert resolve_value(
         {BCG: D(0), SSF: D(0)}, sector_override="Central government including social security"
     ) == (None, "", [])
@@ -51,6 +51,18 @@ def test_constructed_tiers_drop_zeros_by_default():
         {CGSS: D(0)}, sector_override="Central government including social security"
     )[:2] == (D(0), "C1")
     assert resolve_value({LG: D(0)}, sector_override="Local Government")[:2] == (D(0), "D")
+
+
+def test_reported_zero_is_listed_among_the_sectors_of_a_sum():
+    """Kenya 2022 in the sample: local government reports zero and must not look missing."""
+    vals = {CGSS: D("0.1885"), LG: D(0)}
+    value, tier, used = resolve_value(vals)
+    assert (value, tier, used) == (D("0.1885"), "T2", [CGSS, LG])
+    assert is_complete(tier, used, [LG], vals)
+    # A zero CGSS does not replace central components that hold a value
+    assert resolve_value({CGSS: D(0), BCG: D("0.3")}) == (D("0.3"), "T3", [BCG])
+    # A zero CGXSS stands for the central core when BCG and EBCG hold nothing
+    assert resolve_value({CGXSS: D(0), LG: D("0.2")}) == (D("0.2"), "T3", [CGXSS, LG])
 
 
 def test_keep_constructed_zeros_restores_zero_fallback_sums():
